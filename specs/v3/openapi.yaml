@@ -15424,6 +15424,7 @@ components:
         url:
           type: string
           nullable: true
+          description: Current address for this environment. Production uses the enabled custom domain first, then the enabled Scalev address. A release can remain published while both addresses are off and the URL is null.
         error:
           type: string
           nullable: true
@@ -15453,9 +15454,11 @@ components:
         preview_url:
           type: string
           nullable: true
+          description: Stable shared Preview URL once a Preview exists. Production address settings do not change this URL.
         published_url:
           type: string
           nullable: true
+          description: Primary address of the published release. An enabled custom domain takes precedence over the enabled Scalev address. Null when there is no published release or both addresses are off.
     HostedHealth:
       type: object
       properties:
@@ -15463,6 +15466,7 @@ components:
           type: string
           enum:
             - unpublished
+            - disabled
             - pending
             - healthy
             - unreachable
@@ -15480,6 +15484,7 @@ components:
         url:
           type: string
           nullable: true
+          description: Address used for the public health check. A published project with both Production addresses off has status disabled and a null URL.
         version:
           type: string
           nullable: true
