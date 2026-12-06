@@ -846,7 +846,9 @@ paths:
         - Hosted Apps
       operationId: getHostedEnvironmentLogs
       summary: Read retained server errors
-      description: Returns redacted HTTP 5xx responses, console errors and Worker exceptions, including errors during an HTTP 200 response. Use the opaque cursor with the same interval and filters. API keys must explicitly grant hosted_app:logs:read.
+      description: |
+        Returns redacted HTTP 5xx responses, console errors and Worker exceptions, including errors during an HTTP 200 response. Use the opaque cursor with the same interval and filters. API keys must explicitly grant hosted_app:logs:read.
+        A row with `partial: true` describes a nested Durable Object call. A later read can return the outer HTTP request under the same ID. Prefer its timestamp, method, path, status and duration, and keep the combined error messages.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -15600,6 +15602,9 @@ components:
         id:
           type: string
           description: Opaque request identifier. Can be a Cloudflare Ray ID or a platform-generated ID.
+        partial:
+          type: boolean
+          description: Present and true when only a nested Durable Object fetch was observed. Its timestamp, method, path, status and duration describe that call. Once the outer HTTP request is available, its metadata takes precedence, messages are combined, and the field is omitted. Older entries can omit it.
         timestamp:
           type: integer
           format: int64
