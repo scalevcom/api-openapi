@@ -386,6 +386,7 @@ paths:
             application/json:
               schema: &hostedAppArtifact
                 type: object
+                required: [id, project_id, size, sha256, inserted_at]
                 properties:
                   id: *a2
                   project_id: *a2
@@ -417,7 +418,7 @@ paths:
       tags: [Hosted Apps]
       operationId: createHostedAppArtifactUpload
       summary: Authorize a private artifact upload
-      description: Request a five-minute PUT URL for one project object. Send the raw ZIP to that URL with the returned headers. Keep the URL and upload_token confidential. The PUT requires no Scalev bearer credential. Complete the upload before requesting a deployment.
+      description: Authorize an upload for a bring-your-own-code project with hosted_app:deploy. Send the raw ZIP to the five-minute upload_url with the exact returned headers. Keep the URL and upload_token confidential. Only the two Scalev API requests use the Scalev credential. Complete the upload before requesting a deployment.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -446,6 +447,9 @@ paths:
       responses:
         "201":
           description: Project-scoped temporary upload permission
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
           content:
             application/json:
               schema:
@@ -454,7 +458,14 @@ paths:
                 properties:
                   upload_url: {type: string, format: uri}
                   upload_token: {type: string}
-                  headers: {type: object, additionalProperties: {type: string}}
+                  headers:
+                    type: object
+                    required: [content-type, content-length, if-none-match]
+                    properties:
+                      content-type: {type: string, enum: [application/zip]}
+                      content-length: {type: string, pattern: '^[1-9][0-9]*$'}
+                      if-none-match: {type: string, enum: ['*']}
+                    additionalProperties: {type: string}
                   expires_in: {type: integer, example: 300}
         "400":
           description: Invalid digest, size or project source
@@ -469,7 +480,7 @@ paths:
       tags: [Hosted Apps]
       operationId: completeHostedAppArtifactUpload
       summary: Verify and register an uploaded CLI artifact
-      description: Complete within 15 minutes of authorization. Scalev checks the claimed byte count, SHA-256 and ZIP manifest. Repeated successful completion returns the same artifact ID. Deployment is a separate action.
+      description: Submit the upload_token to the same project within 15 minutes of authorization using hosted_app:deploy. Scalev checks the claimed byte count, SHA-256 and ZIP manifest. A 503 can be retried with the same token before expiry. Repeated successful completion returns the same artifact ID. Deployment is a separate action.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -834,9 +845,10 @@ paths:
       tags:
         - Hosted Apps
       operationId: getHostedEnvironmentLogs
-      summary: Read grouped server logs
-      description: Redacted request details, console messages and exceptions. Use the opaque cursor with
-        the same interval and filters. API keys must explicitly grant hosted_app:logs:read.
+      summary: Read retained server errors
+      description: |
+        Returns redacted HTTP 5xx responses, console errors and Worker exceptions, including errors during an HTTP 200 response. Use the opaque cursor with the same interval and filters. API keys must explicitly grant hosted_app:logs:read.
+        A row with `partial: true` describes a nested Durable Object call. A later read can return the outer HTTP request under the same ID. Prefer its timestamp, method, path, status and duration, and keep the combined error messages.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -883,6 +895,55 @@ paths:
                 $ref: "#/components/schemas/HostedLogs"
         "400":
           description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/environments/{env}/logs/live:
+    post:
+      tags: [Hosted Apps]
+      operationId: createHostedEnvironmentLiveLogSession
+      summary: Open a temporary live server log stream
+      description: |
+        Opens a read-only stream for this project and hosted environment. API keys must explicitly grant `hosted_app:logs:read`.
+        Fetch the returned HTTPS `url` using `Authorization: Bearer <token>` and `Accept: application/x-ndjson`. Keep the session token in memory only. An expired or disconnected stream requires a new session.
+        Each newline-delimited JSON event has a `type`. `ready` opens the stream and may set `sampling_possible` to true, `request` contains a redacted `request` with the same fields as a retained log entry, `gap` reports `reason` (`sampled`, `disconnected`, or `backpressure`), and `end` closes the stream. All HTTP statuses and console levels are eligible. Sampling or interruption can leave gaps. Successful requests without exceptions or console errors are visible live only.
+        Frames can arrive separately for an outer HTTP request and its Durable Object call, in either order. Group requests by `id` before filtering and retain distinct console level/message pairs across frames. A live request with `partial: true` contains only the Durable Object call. When an outer frame arrives, its HTTP metadata takes precedence. Replays may repeat previously received details.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: ["hosted_app:logs:read"]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: env
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [preview, production]
+      responses:
+        "200":
+          description: Short-lived credential for this stream only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, token, expires_at]
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  token:
+                    type: string
+                    description: Bearer credential for the returned URL.
+                  expires_at:
+                    type: string
+                    format: date-time
+        "401":
+          description: Authentication required
         "403":
           description: Owner access, Apps pilot or required scope missing
         "404":
@@ -15522,32 +15583,54 @@ components:
     HostedLogs:
       type: object
       properties:
-        state: *a2
+        state:
+          type: string
+          enum: [ready, empty, delayed, unavailable, expired, unpublished]
         from: *a3
         to: *a3
         requests:
           type: array
           items:
-            type: object
-            properties:
-              id: *a2
-              timestamp: *a3
-              method: *a2
-              path: *a2
-              status: *a3
-              duration_ms:
-                type: number
-                nullable: true
-              messages:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    level: *a2
-                    message: *a2
+            $ref: "#/components/schemas/HostedLogEntry"
         next_cursor:
           type: string
           nullable: true
+    HostedLogEntry:
+      type: object
+      description: A redacted request or background event. This shape is also emitted in the live stream's request frames.
+      properties:
+        id:
+          type: string
+          description: Opaque request identifier. Can be a Cloudflare Ray ID or a platform-generated ID.
+        partial:
+          type: boolean
+          description: Present and true when only a nested Durable Object fetch was observed. Its timestamp, method, path, status and duration describe that call. Once the outer HTTP request is available, its metadata takes precedence, messages are combined, and the field is omitted. Older entries can omit it.
+        timestamp:
+          type: integer
+          format: int64
+          description: Unix epoch time in milliseconds.
+        method:
+          type: string
+        path:
+          type: string
+          description: Redacted path. Dynamic components may be replaced with placeholders.
+        status:
+          type: integer
+          nullable: true
+          description: HTTP status, or null when the Worker produced no HTTP response.
+        duration_ms:
+          type: number
+          nullable: true
+        messages:
+          type: array
+          items:
+            type: object
+            properties:
+              level:
+                type: string
+                enum: [log, info, warn, error, debug]
+              message:
+                type: string
     GoogleAdsEventMapping:
       type: object
       description: Legacy browser event mapping. Only WEBPAGE actions are supported; imported Purchase actions belong in store Purchase settings.
