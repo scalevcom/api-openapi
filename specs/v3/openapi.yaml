@@ -33,6 +33,8 @@ servers:
     description: Production
 security: []
 tags:
+  - name: Hosted Apps
+    description: Shared hosted Preview, Production and monitoring.
   - name: Checkout Intents
     description: Checkout capture, recovery prefill and authenticated merchant access to
       contactable checkout intents.
@@ -129,6 +131,823 @@ tags:
   - name: WhatsApp Integrations
     description: Authenticated WhatsApp integration management endpoints.
 paths:
+  /v3/hosted-apps:
+    get:
+      tags:
+        - Hosted Apps
+      operationId: listHostedApps
+      summary: List Apps projects
+      description: Lists pilot projects owned by this business.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:list
+      parameters: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/HostedApp"
+                  is_paginated: &a4
+                    type: boolean
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+    post:
+      tags:
+        - Hosted Apps
+      operationId: createHostedApp
+      summary: Create a CLI project
+      description: Creates an external project in the Apps pilot.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:create
+      parameters: []
+      responses:
+        "201":
+          description: Deployment accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedApp"
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+        "409":
+          description: Version or idempotency conflict
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: &a1
+                  type: string
+  /v3/hosted-apps/{id}:
+    patch:
+      tags:
+        - Hosted Apps
+      operationId: renameHostedApp
+      summary: Rename an Apps project
+      description: Updates the visible project name.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:update
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: &a2
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Deployment accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedApp"
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+        "409":
+          description: Version or idempotency conflict
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: *a1
+    delete:
+      tags:
+        - Hosted Apps
+      operationId: archiveHostedApp
+      summary: Archive an unpublished Apps project
+      description: Schedules removal of the serving Preview and archives the project. Unpublish Production first.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:delete
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+      responses:
+        "202":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedDeployment"
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+    get:
+      tags:
+        - Hosted Apps
+      operationId: getHostedApp
+      summary: Read a hosted Apps project
+      description: Returns the project and recent deployment history for either source.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  project:
+                    $ref: "#/components/schemas/HostedApp"
+                  deployments:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/HostedDeployment"
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/deployments/{deployment_id}/diagnostics:
+    get:
+      tags:
+        - Hosted Apps
+      operationId: getHostedDeploymentDiagnostics
+      summary: Read deployment diagnostics
+      description: Returns deployment and runtime diagnostics.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: deployment_id
+          in: path
+          required: true
+          schema: *a2
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  deployment:
+                    $ref: "#/components/schemas/HostedDeployment"
+                  runtime:
+                    type: object
+                    properties:
+                      preview:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            at: *a1
+                            status: &a3
+                              type: integer
+                      production:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            at: *a1
+                            status: *a3
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/artifacts:
+    post:
+      tags:
+        - Hosted Apps
+      operationId: uploadHostedAppArtifact
+      summary: Upload a CLI artifact
+      description: Legacy multipart ZIP with verified SHA-256, up to 20 MiB. New clients use the private artifact upload and completion endpoints.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:deploy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema: &hostedAppArtifact
+                type: object
+                required: [id, project_id, size, sha256, inserted_at]
+                properties:
+                  id: *a2
+                  project_id: *a2
+                  size: *a3
+                  sha256: *a1
+                  inserted_at: *a1
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                artifact:
+                  type: string
+                  format: binary
+                sha256: *a1
+              required:
+                - artifact
+                - sha256
+  /v3/hosted-apps/{id}/artifact-uploads:
+    post:
+      tags: [Hosted Apps]
+      operationId: createHostedAppArtifactUpload
+      summary: Authorize a private artifact upload
+      description: Authorize an upload for a bring-your-own-code project with hosted_app:deploy. Send the raw ZIP to the five-minute upload_url with the exact returned headers. Keep the URL and upload_token confidential. Only the two Scalev API requests use the Scalev credential. Complete the upload before requesting a deployment.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:deploy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sha256, size]
+              properties:
+                sha256:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+                size:
+                  type: integer
+                  minimum: 1
+                  maximum: 20971520
+      responses:
+        "201":
+          description: Project-scoped temporary upload permission
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: [no-store]}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [upload_url, upload_token, headers, expires_in]
+                properties:
+                  upload_url: {type: string, format: uri}
+                  upload_token: {type: string}
+                  headers:
+                    type: object
+                    required: [content-type, content-length, if-none-match]
+                    properties:
+                      content-type: {type: string, enum: [application/zip]}
+                      content-length: {type: string, pattern: '^[1-9][0-9]*$'}
+                      if-none-match: {type: string, enum: ['*']}
+                    additionalProperties: {type: string}
+                  expires_in: {type: integer, example: 300}
+        "400":
+          description: Invalid digest, size or project source
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project unavailable
+        "503":
+          description: Upload storage unavailable
+  /v3/hosted-apps/{id}/artifact-uploads/complete:
+    post:
+      tags: [Hosted Apps]
+      operationId: completeHostedAppArtifactUpload
+      summary: Verify and register an uploaded CLI artifact
+      description: Submit the upload_token to the same project within 15 minutes of authorization using hosted_app:deploy. Scalev checks the claimed byte count, SHA-256 and ZIP manifest. A 503 can be retried with the same token before expiry. Repeated successful completion returns the same artifact ID. Deployment is a separate action.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:deploy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [upload_token]
+              properties:
+                upload_token: {type: string, maxLength: 2048}
+      responses:
+        "201":
+          description: Verified deployable artifact
+          content:
+            application/json:
+              schema: *hostedAppArtifact
+        "400":
+          description: Invalid or expired permission, missing object or invalid artifact
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project unavailable
+        "503":
+          description: Verification temporarily unavailable
+  /v3/hosted-apps/{id}/preview:
+    get:
+      tags:
+        - Hosted Apps
+      operationId: getHostedPreview
+      summary: Read hosted Preview
+      description: Returns the serving and latest Preview deployments.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: draft
+          in: query
+          required: false
+          schema: *a4
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    nullable: true
+                  serving:
+                    $ref: "#/components/schemas/HostedDeployment"
+                  latest:
+                    $ref: "#/components/schemas/HostedDeployment"
+                  draft_newer:
+                    type: boolean
+                    nullable: true
+                  latest_artifact_id:
+                    type: string
+                    format: uuid
+                    nullable: true
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/deployments:
+    post:
+      tags:
+        - Hosted Apps
+      operationId: deployHostedPreview
+      summary: Update Preview
+      description: Capture the editor snapshot or select the uploaded CLI artifact. Set publish to promote
+        exactly this Preview once ready. Poll its promotion_id after Preview succeeds.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:deploy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+      responses:
+        "202":
+          description: Deployment accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedDeployment"
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+        "409":
+          description: Version or idempotency conflict
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_revision: *a3
+                idempotency_key: &a5
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                artifact_id: *a2
+                publish: *a4
+              required:
+                - expected_revision
+                - idempotency_key
+  /v3/hosted-apps/{id}/releases:
+    post:
+      tags:
+        - Hosted Apps
+      operationId: releaseHostedDeployment
+      summary: Change Production release
+      description: Publish or roll back to the selected successful deployment, or unpublish Production.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:deploy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+      responses:
+        "202":
+          description: Deployment accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedDeployment"
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+        "409":
+          description: Version or idempotency conflict
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_revision: *a3
+                idempotency_key: *a5
+                action:
+                  type: string
+                  enum:
+                    - publish
+                    - rollback
+                    - unpublish
+                deployment_id: *a2
+              required:
+                - action
+                - expected_revision
+                - idempotency_key
+  /v3/hosted-apps/{id}/deployments/{deployment_id}:
+    get:
+      tags:
+        - Hosted Apps
+      operationId: getHostedDeployment
+      summary: Read a deployment
+      description: Read the durable result and any linked promotion ID.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: deployment_id
+          in: path
+          required: true
+          schema: *a2
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedDeployment"
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/deployments/{deployment_id}/retry:
+    post:
+      tags:
+        - Hosted Apps
+      operationId: retryHostedDeployment
+      summary: Retry a failed deployment
+      description: Reconcile the same immutable deployment.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:deploy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: deployment_id
+          in: path
+          required: true
+          schema: *a2
+      responses:
+        "202":
+          description: Deployment accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedDeployment"
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+        "409":
+          description: Version or idempotency conflict
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+  /v3/hosted-apps/{id}/environments/{env}/health:
+    get:
+      tags:
+        - Hosted Apps
+      operationId: getHostedEnvironmentHealth
+      summary: Read public URL health
+      description: Latest public DNS and HTTPS check, serving identity and signed readiness result.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: env
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - preview
+              - production
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedHealth"
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/environments/{env}/metrics:
+    get:
+      tags:
+        - Hosted Apps
+      operationId: getHostedEnvironmentMetrics
+      summary: Read traffic and Worker CPU
+      description: Request counts, HTTP 5xx fraction, response latency and CPU quantiles. Time bounds are
+        Unix milliseconds.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: env
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - preview
+              - production
+        - &a6
+          name: range
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - 1h
+              - 24h
+              - 7d
+            default: 24h
+        - &a7
+          name: from
+          in: query
+          required: false
+          schema: *a3
+        - &a8
+          name: to
+          in: query
+          required: false
+          schema: *a3
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedMetrics"
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/environments/{env}/logs:
+    get:
+      tags:
+        - Hosted Apps
+      operationId: getHostedEnvironmentLogs
+      summary: Read retained server errors
+      description: |
+        Returns redacted HTTP 5xx responses, console errors and Worker exceptions, including errors during an HTTP 200 response. Use the opaque cursor with the same interval and filters. API keys must explicitly grant hosted_app:logs:read.
+        A row with `partial: true` describes a nested Durable Object call. A later read can return the outer HTTP request under the same ID. Prefer its timestamp, method, path, status and duration, and keep the combined error messages.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:logs:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: env
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - preview
+              - production
+        - *a6
+        - *a7
+        - *a8
+        - name: q
+          in: query
+          required: false
+          schema: *a1
+        - name: status
+          in: query
+          required: false
+          schema: *a1
+        - name: severity
+          in: query
+          required: false
+          schema: *a1
+        - name: cursor
+          in: query
+          required: false
+          schema: *a1
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedLogs"
+        "400":
+          description: Invalid parameters
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/environments/{env}/logs/live:
+    post:
+      tags: [Hosted Apps]
+      operationId: createHostedEnvironmentLiveLogSession
+      summary: Open a temporary live server log stream
+      description: |
+        Opens a read-only stream for this project and hosted environment. API keys must explicitly grant `hosted_app:logs:read`.
+        Fetch the returned HTTPS `url` using `Authorization: Bearer <token>` and `Accept: application/x-ndjson`. Keep the session token in memory only. An expired or disconnected stream requires a new session.
+        Each newline-delimited JSON event has a `type`. `ready` opens the stream and may set `sampling_possible` to true, `request` contains a redacted `request` with the same fields as a retained log entry, `gap` reports `reason` (`sampled`, `disconnected`, or `backpressure`), and `end` closes the stream. All HTTP statuses and console levels are eligible. Sampling or interruption can leave gaps. Successful requests without exceptions or console errors are visible live only.
+        Frames can arrive separately for an outer HTTP request and its Durable Object call, in either order. Group requests by `id` before filtering and retain distinct console level/message pairs across frames. A live request with `partial: true` contains only the Durable Object call. When an outer frame arrives, its HTTP metadata takes precedence. Replays may repeat previously received details.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: ["hosted_app:logs:read"]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: env
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [preview, production]
+      responses:
+        "200":
+          description: Short-lived credential for this stream only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, token, expires_at]
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  token:
+                    type: string
+                    description: Bearer credential for the returned URL.
+                  expires_at:
+                    type: string
+                    format: date-time
+        "401":
+          description: Authentication required
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project or deployment unavailable
   /v3/me:
     get:
       tags:
@@ -12194,6 +13013,13 @@ components:
           authorizationUrl: https://api.scalev.com/v3/oauth/authorize
           tokenUrl: https://api.scalev.com/v3/oauth/token
           scopes:
+            hosted_app:list: List projects.
+            hosted_app:create: Create CLI projects.
+            hosted_app:update: Rename projects.
+            hosted_app:delete: Archive projects.
+            hosted_app:read: View hosted projects, deployments, metrics and health.
+            hosted_app:deploy: Deploy and publish hosted apps.
+            hosted_app:logs:read: View hosted request details and console output.
             web_analytics:read: Read Web Analytics reports and scope options.
             business:read: Read business settings, including customer privacy.
             business:update: Update business settings, including customer privacy.
@@ -14618,6 +15444,193 @@ components:
           schema:
             $ref: "#/components/schemas/BundlePriceOptionExtendedRelation"
   schemas:
+    HostedDeployment:
+      type: object
+      properties:
+        id: &a1
+          type: string
+          format: uuid
+        project_id: *a1
+        artifact_id:
+          type: string
+          format: uuid
+          nullable: true
+        source_deployment_id:
+          type: string
+          format: uuid
+          nullable: true
+        promotion_id:
+          type: string
+          format: uuid
+          nullable: true
+        source_revision:
+          type: string
+          nullable: true
+        revision: &a3
+          type: integer
+        action:
+          type: string
+          enum:
+            - preview
+            - publish
+            - rollback
+            - unpublish
+            - archive
+        status:
+          type: string
+          enum:
+            - pending
+            - ready
+            - failed
+        url:
+          type: string
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        inserted_at: &a2
+          type: string
+        updated_at: *a2
+    HostedApp:
+      type: object
+      properties:
+        id: *a1
+        name: *a2
+        status: *a2
+        source:
+          type: string
+          enum:
+            - external
+            - gutenberg
+        revision: *a3
+        preview_deployment_id:
+          type: string
+          format: uuid
+          nullable: true
+        production_deployment_id:
+          type: string
+          format: uuid
+          nullable: true
+        preview_url:
+          type: string
+          nullable: true
+        published_url:
+          type: string
+          nullable: true
+    HostedHealth:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - unpublished
+            - pending
+            - healthy
+            - unreachable
+            - incident
+        deployment_id:
+          type: string
+          format: uuid
+          nullable: true
+        checked_at:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        url:
+          type: string
+          nullable: true
+        version:
+          type: string
+          nullable: true
+    HostedMetrics:
+      type: object
+      properties:
+        state: *a2
+        from: *a3
+        to: *a3
+        coverage_from: *a3
+        bucket_ms: *a3
+        summary:
+          type: object
+          properties:
+            requests: *a3
+            http_5xx_rate:
+              type: number
+              nullable: true
+              description: Fraction of requests returning HTTP 500–599.
+            p95_ms:
+              type: number
+              nullable: true
+            p50_cpu_ms:
+              type: number
+              nullable: true
+            p99_cpu_ms:
+              type: number
+              nullable: true
+            cpu_state: *a2
+        points:
+          type: array
+          items:
+            type: object
+            properties:
+              at: *a3
+              requests: *a3
+              errors: *a3
+              p95_ms:
+                type: number
+    HostedLogs:
+      type: object
+      properties:
+        state:
+          type: string
+          enum: [ready, empty, delayed, unavailable, expired, unpublished]
+        from: *a3
+        to: *a3
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostedLogEntry"
+        next_cursor:
+          type: string
+          nullable: true
+    HostedLogEntry:
+      type: object
+      description: A redacted request or background event. This shape is also emitted in the live stream's request frames.
+      properties:
+        id:
+          type: string
+          description: Opaque request identifier. Can be a Cloudflare Ray ID or a platform-generated ID.
+        partial:
+          type: boolean
+          description: Present and true when only a nested Durable Object fetch was observed. Its timestamp, method, path, status and duration describe that call. Once the outer HTTP request is available, its metadata takes precedence, messages are combined, and the field is omitted. Older entries can omit it.
+        timestamp:
+          type: integer
+          format: int64
+          description: Unix epoch time in milliseconds.
+        method:
+          type: string
+        path:
+          type: string
+          description: Redacted path. Dynamic components may be replaced with placeholders.
+        status:
+          type: integer
+          nullable: true
+          description: HTTP status, or null when the Worker produced no HTTP response.
+        duration_ms:
+          type: number
+          nullable: true
+        messages:
+          type: array
+          items:
+            type: object
+            properties:
+              level:
+                type: string
+                enum: [log, info, warn, error, debug]
+              message:
+                type: string
     GoogleAdsEventMapping:
       type: object
       description: Legacy browser event mapping. Only WEBPAGE actions are supported; imported Purchase actions belong in store Purchase settings.
