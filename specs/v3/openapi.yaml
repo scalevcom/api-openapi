@@ -894,7 +894,7 @@ paths:
       description: |
         Opens a read-only stream for this project and hosted environment. API keys must explicitly grant `hosted_app:logs:read`.
         Fetch the returned HTTPS `url` using `Authorization: Bearer <token>` and `Accept: application/x-ndjson`. Keep the session token in memory only. An expired or disconnected stream requires a new session.
-        Each newline-delimited JSON event has a `type`. `ready` opens the stream, `request` contains a redacted `request` with the same fields as a retained log entry, `gap` reports `reason` (`sampled`, `disconnected`, or `backpressure`), and `end` closes the stream. All HTTP statuses and console levels are eligible. Sampling or interruption can leave gaps. Successful requests are visible live only.
+        Each newline-delimited JSON event has a `type`. `ready` opens the stream and may set `sampling_possible` to true, `request` contains a redacted `request` with the same fields as a retained log entry, `gap` reports `reason` (`sampled`, `disconnected`, or `backpressure`), and `end` closes the stream. All HTTP statuses and console levels are eligible. Sampling or interruption can leave gaps. Successful requests are visible live only.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -15569,35 +15569,51 @@ components:
     HostedLogs:
       type: object
       properties:
-        state: *a2
+        state:
+          type: string
+          enum: [ready, empty, delayed, unavailable, expired, unpublished]
         from: *a3
         to: *a3
         requests:
           type: array
           items:
-            type: object
-            properties:
-              id: *a2
-              timestamp: *a3
-              method: *a2
-              path: *a2
-              status:
-                type: integer
-                nullable: true
-                description: HTTP status, or null when the Worker produced no HTTP response.
-              duration_ms:
-                type: number
-                nullable: true
-              messages:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    level: *a2
-                    message: *a2
+            $ref: "#/components/schemas/HostedLogEntry"
         next_cursor:
           type: string
           nullable: true
+    HostedLogEntry:
+      type: object
+      description: A redacted request or background event. This shape is also emitted in the live stream's request frames.
+      properties:
+        id:
+          type: string
+          description: Opaque request identifier. Can be a Cloudflare Ray ID or a platform-generated ID.
+        timestamp:
+          type: integer
+          format: int64
+          description: Unix epoch time in milliseconds.
+        method:
+          type: string
+        path:
+          type: string
+          description: Redacted path. Dynamic components may be replaced with placeholders.
+        status:
+          type: integer
+          nullable: true
+          description: HTTP status, or null when the Worker produced no HTTP response.
+        duration_ms:
+          type: number
+          nullable: true
+        messages:
+          type: array
+          items:
+            type: object
+            properties:
+              level:
+                type: string
+                enum: [log, info, warn, error, debug]
+              message:
+                type: string
     GoogleAdsEventMapping:
       type: object
       description: Legacy browser event mapping. Only WEBPAGE actions are supported; imported Purchase actions belong in store Purchase settings.
