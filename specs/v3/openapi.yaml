@@ -307,6 +307,191 @@ paths:
           description: Owner access, Apps pilot or required scope missing
         "404":
           description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/secrets:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listHostedAppSecrets
+      tags: [Hosted Apps]
+      summary: List secret names and configuration status
+      description: Returns names and configuration status only. Owners can manage values in the project Settings → Secrets.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:secrets:read]
+      responses:
+        "200":
+          description: Secret names and status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, is_paginated]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, status]
+                      properties:
+                        name: { type: string }
+                        status: { type: string, enum: [configured, creating, deleting, retry_preview, retry_production, retry_preview_production] }
+                  is_paginated: { type: boolean, enum: [false] }
+        "400": { description: Invalid name or values. }
+        "403": { description: Owner access or explicit scope missing. }
+        "404": { description: Project or key unavailable. }
+        "409": { description: Key already exists. }
+        "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
+  /v3/hosted-apps/{id}/secrets/{name}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$' } }
+    post:
+      operationId: createHostedAppSecret
+      tags: [Hosted Apps]
+      summary: Add a key to Preview and Production
+      description: Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:secrets:preview:write, hosted_app:secrets:production:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [shared]
+                  properties:
+                    shared: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
+                - type: object
+                  additionalProperties: false
+                  required: [preview, production]
+                  properties:
+                    preview: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
+                    production: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
+      responses:
+        "204": { description: Change confirmed. }
+        "400": { description: Invalid name or values. }
+        "403": { description: Owner access or explicit scope missing. }
+        "404": { description: Project or key unavailable. }
+        "409": { description: Key already exists. }
+        "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
+    delete:
+      operationId: deleteHostedAppSecret
+      tags: [Hosted Apps]
+      summary: Delete a key from Preview and Production
+      description: Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:secrets:preview:write, hosted_app:secrets:production:write]
+      responses:
+        "204": { description: Change confirmed. }
+        "400": { description: Invalid name or values. }
+        "403": { description: Owner access or explicit scope missing. }
+        "404": { description: Project or key unavailable. }
+        "409": { description: Key already exists. }
+        "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
+  /v3/hosted-apps/{id}/secrets/{name}/both:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$' } }
+    put:
+      operationId: replaceHostedAppSecretPair
+      tags: [Hosted Apps]
+      summary: Replace both environment values
+      description: Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:secrets:preview:write, hosted_app:secrets:production:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [shared]
+                  properties:
+                    shared: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
+                - type: object
+                  additionalProperties: false
+                  required: [preview, production]
+                  properties:
+                    preview: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
+                    production: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
+      responses:
+        "204": { description: Change confirmed. }
+        "400": { description: Invalid name or values. }
+        "403": { description: Owner access or explicit scope missing. }
+        "404": { description: Project or key unavailable. }
+        "409": { description: Key already exists. }
+        "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
+  /v3/hosted-apps/{id}/secrets/{name}/preview:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$' } }
+    put:
+      operationId: replaceHostedAppPreviewSecret
+      tags: [Hosted Apps]
+      summary: Replace the Preview value
+      description: Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:secrets:preview:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [preview]
+              properties:
+                preview: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
+      responses:
+        "204": { description: Change confirmed. }
+        "400": { description: Invalid name or values. }
+        "403": { description: Owner access or explicit scope missing. }
+        "404": { description: Project or key unavailable. }
+        "409": { description: Key already exists. }
+        "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
+  /v3/hosted-apps/{id}/secrets/{name}/production:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$' } }
+    put:
+      operationId: replaceHostedAppProductionSecret
+      tags: [Hosted Apps]
+      summary: Replace the Production value
+      description: Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:secrets:production:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [production]
+              properties:
+                production: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
+      responses:
+        "204": { description: Change confirmed. }
+        "400": { description: Invalid name or values. }
+        "403": { description: Owner access or explicit scope missing. }
+        "404": { description: Project or key unavailable. }
+        "409": { description: Key already exists. }
+        "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
   /v3/hosted-apps/{id}/deployments/{deployment_id}/diagnostics:
     get:
       tags:
@@ -13020,6 +13205,9 @@ components:
             hosted_app:read: View hosted projects, deployments, metrics and health.
             hosted_app:deploy: Deploy and publish hosted apps.
             hosted_app:logs:read: View hosted request details and console output.
+            hosted_app:secrets:read: List hosted secret names.
+            hosted_app:secrets:preview:write: Manage hosted Preview secrets.
+            hosted_app:secrets:production:write: Manage hosted Production secrets.
             web_analytics:read: Read Web Analytics reports and scope options.
             business:read: Read business settings, including customer privacy.
             business:update: Update business settings, including customer privacy.
