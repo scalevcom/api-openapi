@@ -33,10 +33,10 @@ servers:
     description: Production
 security: []
 tags:
-  - name: Hosted Apps
+  - name: Apps
     description: Projects, deployments, releases, monitoring and server-side secrets for hosted Preview and Production.
     externalDocs:
-      description: Deploy and manage a hosted app
+      description: Deploy and manage an app
       url: https://docs.scalev.dev/docs/deploy-a-hosted-app
   - name: Checkout Intents
     description: Checkout capture, recovery prefill and authenticated merchant access to
@@ -137,7 +137,7 @@ paths:
   /v3/hosted-apps:
     get:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: listHostedApps
       summary: List Apps projects
       description: |
@@ -176,7 +176,7 @@ paths:
           description: Project or deployment unavailable
     post:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: createHostedApp
       summary: Create a CLI project
       description: |
@@ -221,7 +221,7 @@ paths:
   /v3/hosted-apps/{id}:
     patch:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: renameHostedApp
       summary: Rename an Apps project
       description: |
@@ -269,7 +269,7 @@ paths:
                 name: *a1
     delete:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: archiveHostedApp
       summary: Archive an unpublished Apps project
       description: |
@@ -305,9 +305,9 @@ paths:
           description: Project or deployment unavailable
     get:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: getHostedApp
-      summary: Read a hosted Apps project
+      summary: Read an Apps project
       description: |
         Returns the project and recent deployment history for either source.
 
@@ -351,7 +351,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       operationId: listHostedAppSecrets
-      tags: [Hosted Apps]
+      tags: [Apps]
       summary: List secret names and configuration status
       description: |
         Returns names and configuration status only. Owners can manage values in the project Settings → Secrets.
@@ -394,7 +394,7 @@ paths:
       - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$' } }
     post:
       operationId: createHostedAppSecret
-      tags: [Hosted Apps]
+      tags: [Apps]
       summary: Add a key to Preview and Production
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
@@ -434,7 +434,7 @@ paths:
         "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
     delete:
       operationId: deleteHostedAppSecret
-      tags: [Hosted Apps]
+      tags: [Apps]
       summary: Delete a key from Preview and Production
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
@@ -461,7 +461,7 @@ paths:
       - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$' } }
     put:
       operationId: replaceHostedAppSecretPair
-      tags: [Hosted Apps]
+      tags: [Apps]
       summary: Replace both environment values
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
@@ -505,7 +505,7 @@ paths:
       - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$' } }
     put:
       operationId: replaceHostedAppPreviewSecret
-      tags: [Hosted Apps]
+      tags: [Apps]
       summary: Replace the Preview value
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
@@ -542,7 +542,7 @@ paths:
       - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$' } }
     put:
       operationId: replaceHostedAppProductionSecret
-      tags: [Hosted Apps]
+      tags: [Apps]
       summary: Replace the Production value
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
@@ -576,7 +576,7 @@ paths:
   /v3/hosted-apps/{id}/deployments/{deployment_id}/diagnostics:
     get:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: getHostedDeploymentDiagnostics
       summary: Read deployment diagnostics
       description: |
@@ -638,7 +638,7 @@ paths:
   /v3/hosted-apps/{id}/artifacts:
     post:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: uploadHostedAppArtifact
       summary: Upload a CLI artifact
       description: |
@@ -695,7 +695,7 @@ paths:
                 - sha256
   /v3/hosted-apps/{id}/artifact-uploads:
     post:
-      tags: [Hosted Apps]
+      tags: [Apps]
       operationId: createHostedAppArtifactUpload
       summary: Authorize a private artifact upload
       description: |
@@ -764,7 +764,7 @@ paths:
           description: Upload storage unavailable
   /v3/hosted-apps/{id}/artifact-uploads/complete:
     post:
-      tags: [Hosted Apps]
+      tags: [Apps]
       operationId: completeHostedAppArtifactUpload
       summary: Verify and register an uploaded CLI artifact
       description: |
@@ -811,7 +811,7 @@ paths:
   /v3/hosted-apps/{id}/preview:
     get:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: getHostedPreview
       summary: Read hosted Preview
       description: |
@@ -871,7 +871,7 @@ paths:
   /v3/hosted-apps/{id}/deployments:
     post:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: deployHostedPreview
       summary: Update Preview
       description: |
@@ -927,7 +927,7 @@ paths:
   /v3/hosted-apps/{id}/releases:
     post:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: releaseHostedDeployment
       summary: Change Production release
       description: |
@@ -986,7 +986,7 @@ paths:
   /v3/hosted-apps/{id}/deployments/{deployment_id}:
     get:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: getHostedDeployment
       summary: Read a deployment
       description: |
@@ -1027,7 +1027,7 @@ paths:
   /v3/hosted-apps/{id}/deployments/{deployment_id}/retry:
     post:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: retryHostedDeployment
       summary: Retry a failed deployment
       description: |
@@ -1077,7 +1077,7 @@ paths:
   /v3/hosted-apps/{id}/environments/{env}/health:
     get:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: getHostedEnvironmentHealth
       summary: Read public URL health
       description: |
@@ -1122,7 +1122,7 @@ paths:
   /v3/hosted-apps/{id}/environments/{env}/metrics:
     get:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: getHostedEnvironmentMetrics
       summary: Read traffic and Worker CPU
       description: |
@@ -1188,7 +1188,7 @@ paths:
   /v3/hosted-apps/{id}/environments/{env}/logs:
     get:
       tags:
-        - Hosted Apps
+        - Apps
       operationId: getHostedEnvironmentLogs
       summary: Read retained server errors
       description: |
@@ -1252,7 +1252,7 @@ paths:
           description: Project or deployment unavailable
   /v3/hosted-apps/{id}/environments/{env}/logs/live:
     post:
-      tags: [Hosted Apps]
+      tags: [Apps]
       operationId: createHostedEnvironmentLiveLogSession
       summary: Open a temporary live server log stream
       description: |
@@ -13374,12 +13374,12 @@ components:
             hosted_app:create: Create CLI projects.
             hosted_app:update: Rename projects.
             hosted_app:delete: Archive projects.
-            hosted_app:read: View hosted projects, deployments, metrics and health.
-            hosted_app:deploy: Deploy and publish hosted apps.
-            hosted_app:logs:read: View hosted request details and console output.
-            hosted_app:secrets:read: List hosted secret names.
-            hosted_app:secrets:preview:write: Manage hosted Preview secrets.
-            hosted_app:secrets:production:write: Manage hosted Production secrets.
+            hosted_app:read: View Apps projects, deployments, metrics and health.
+            hosted_app:deploy: Deploy and publish Apps.
+            hosted_app:logs:read: View Apps request details and console output.
+            hosted_app:secrets:read: List Apps secret names.
+            hosted_app:secrets:preview:write: Manage Apps secrets in Preview.
+            hosted_app:secrets:production:write: Manage Apps secrets in Production.
             web_analytics:read: Read Web Analytics reports and scope options.
             business:read: Read business settings, including customer privacy.
             business:update: Update business settings, including customer privacy.
