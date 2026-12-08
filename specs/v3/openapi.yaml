@@ -203,7 +203,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -254,7 +254,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -428,7 +428,7 @@ paths:
       responses:
         "204": { description: Change confirmed. }
         "400": { description: Invalid name or values. }
-        "403": { description: Owner access or explicit scope missing. }
+        "403": { description: "Owner access or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: Project or key unavailable. }
         "409": { description: Key already exists. }
         "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
@@ -495,7 +495,7 @@ paths:
       responses:
         "204": { description: Change confirmed. }
         "400": { description: Invalid name or values. }
-        "403": { description: Owner access or explicit scope missing. }
+        "403": { description: "Owner access or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: Project or key unavailable. }
         "409": { description: Key already exists. }
         "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
@@ -532,7 +532,7 @@ paths:
       responses:
         "204": { description: Change confirmed. }
         "400": { description: Invalid name or values. }
-        "403": { description: Owner access or explicit scope missing. }
+        "403": { description: "Owner access or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: Project or key unavailable. }
         "409": { description: Key already exists. }
         "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
@@ -569,7 +569,7 @@ paths:
       responses:
         "204": { description: Change confirmed. }
         "400": { description: Invalid name or values. }
-        "403": { description: Owner access or explicit scope missing. }
+        "403": { description: "Owner access or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: Project or key unavailable. }
         "409": { description: Key already exists. }
         "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
@@ -676,7 +676,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project or deployment unavailable
       requestBody:
@@ -757,7 +757,7 @@ paths:
         "400":
           description: Invalid digest, size or project source
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project unavailable
         "503":
@@ -803,7 +803,7 @@ paths:
         "400":
           description: Invalid or expired permission, missing object or invalid artifact
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project unavailable
         "503":
@@ -902,7 +902,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -958,7 +958,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` for publish and rollback when the business is below the Basic plan. Unpublish stays available."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -1062,7 +1062,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` for publish and rollback when the business is below the Basic plan. Unpublish stays available."
         "404":
           description: Project or deployment unavailable
         "409":
