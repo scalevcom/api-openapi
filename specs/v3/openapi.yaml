@@ -20707,6 +20707,7 @@ components:
           type: string
         name:
           type: string
+          description: The product’s public name. If it is empty or contains only whitespace, the product name is returned instead.
         description:
           type: string
           nullable: true
