@@ -34483,13 +34483,13 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: The order the customer pays to renew. Null for the short time between
-            scheduling the renewal and creating its order.
+          description: The order the customer pays to renew. Null while status is scheduled.
         status:
           type: string
-          description: scheduled means the order is not created yet. pending means the order
-            waits to be paid. confirmed means it is paid and the next period starts when the
-            current one ends.
+          description: scheduled means the order has not been created, which normally lasts a
+            moment. A renewal that stays scheduled could not get its order, and the subscription
+            then expires at the end of the period. pending means the order waits to be paid.
+            confirmed means it is paid and the next period starts when the current one ends.
           enum:
             - scheduled
             - pending
