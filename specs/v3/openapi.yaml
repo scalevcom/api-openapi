@@ -44,6 +44,13 @@ tags:
     externalDocs:
       description: Capture and recover unfinished checkouts.
       url: https://docs.scalev.dev/docs/checkout-intents
+  - name: Subscriptions
+    description: Subscriptions that customers hold on a business's recurring products. Read
+      them and cancel or resume them from your own backend. This is not the business's own
+      Scalev plan.
+    externalDocs:
+      description: How subscriptions work.
+      url: https://docs.scalev.dev/docs/subscriptions-overview
   - name: Orders
     description: Authenticated business order management endpoints.
   - name: Storefront
@@ -13252,6 +13259,288 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
         "429":
           $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/subscriptions:
+    get:
+      tags:
+        - Subscriptions
+      operationId: listSubscriptions
+      summary: List subscriptions
+      description: Requires the `order:list` scope. Lists the subscriptions that customers hold
+        on the selected business's recurring products, newest first. These are the business's
+        own customers' subscriptions, not the business's Scalev plan. Each row carries the
+        customer, the store and the subscribed items with their variant; match
+        subscription_items[].variant.unique_id to a plan in your own system. A filter takes
+        one value or several separated by commas, and filters combine with AND. Uses cursor
+        pagination ordered by subscription ID.
+      externalDocs:
+        description: How subscriptions work.
+        url: https://docs.scalev.dev/docs/subscriptions-overview
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - order:list
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: One of unactivated, active, canceled, expired or failed, or several
+            separated by commas. Omit to include every status.
+          schema:
+            type: string
+          example: active
+        - name: customer_id
+          in: query
+          required: false
+          description: Numeric customer ID, or several separated by commas.
+          schema:
+            type: string
+          example: "4821"
+        - name: store_id
+          in: query
+          required: false
+          description: Numeric store ID, or several separated by commas. This is the store's
+            numeric id, not its unique ID.
+          schema:
+            type: string
+          example: "10"
+        - name: product_id
+          in: query
+          required: false
+          description: Numeric product ID, or several separated by commas. Returns subscriptions
+            with at least one item of any listed product.
+          schema:
+            type: string
+          example: "731"
+        - name: page_size
+          in: query
+          required: false
+          description: Maximum number of rows.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 25
+            default: 25
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
+      responses:
+        "200":
+          description: Subscriptions of the selected business.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantSubscriptionCollection"
+        "400":
+          description: Malformed request, such as an unreadable cursor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: Missing or invalid business API key or OAuth access token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: The credential lacks the required scope.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "422":
+          description: A filter value could not be read.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+              example:
+                error: status must be one of unactivated, active, canceled, expired, failed, or several separated by commas
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/subscriptions/{id}:
+    parameters:
+      - $ref: "#/components/parameters/MerchantSubscriptionId"
+    get:
+      tags:
+        - Subscriptions
+      operationId: getSubscription
+      summary: Get a subscription
+      description: Requires the `order:read` scope. Returns one subscription of the selected
+        business with its items, its five most recent completed or confirmed actions, and the
+        latest renewal order with its due date when one exists. Read it after a webhook event
+        when you need the current state rather than the state at the time of the event.
+      externalDocs:
+        description: How subscriptions work.
+        url: https://docs.scalev.dev/docs/subscriptions-overview
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - order:read
+      responses:
+        "200":
+          description: The subscription.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantSubscriptionDetail"
+        "400":
+          description: Malformed request, such as an ID that is not a UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: Missing or invalid business API key or OAuth access token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: The credential lacks the required scope.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: No subscription with this ID exists in the selected business.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/subscriptions/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/MerchantSubscriptionId"
+    post:
+      tags:
+        - Subscriptions
+      operationId: cancelSubscription
+      summary: Cancel a subscription at period end
+      description: Requires the `order:update` scope. Schedules an active subscription to stop
+        when the period the customer has already bought ends. The status stays active until
+        then, is_cancel_at_period_end becomes true and canceled_at holds the time the
+        subscription stops. An unpaid renewal order is canceled and no new one is created. The
+        subscription.canceled webhook event is sent when the subscription actually stops, not
+        when this request succeeds. Use the resume operation to undo the request before that
+        time. Takes no request body.
+      externalDocs:
+        description: How subscriptions work.
+        url: https://docs.scalev.dev/docs/subscriptions-overview
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - order:update
+      responses:
+        "200":
+          description: The subscription, now set to stop at period end.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantSubscriptionDetail"
+        "400":
+          description: Malformed request, such as an ID that is not a UUID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: Missing or invalid business API key or OAuth access token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: The credential lacks the required scope.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: No subscription with this ID exists in the selected business.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "422":
+          description: The subscription is not active, or is already set to stop at period end.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+              example:
+                error_code: subscription_not_cancelable
+                error: The subscription is not active or is already set to cancel at period end
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/subscriptions/{id}/resume:
+    parameters:
+      - $ref: "#/components/parameters/MerchantSubscriptionId"
+    post:
+      tags:
+        - Subscriptions
+      operationId: resumeSubscription
+      summary: Resume a subscription set to stop
+      description: Requires the `order:update` scope. Undoes a cancellation that has not taken
+        effect yet. The subscription must be active with is_cancel_at_period_end true. Both
+        is_cancel_at_period_end and canceled_at are cleared, and the subscription renews as
+        usual again. A subscription that has already stopped or expired cannot be resumed; the
+        customer has to subscribe again. Takes no request body.
+      externalDocs:
+        description: How subscriptions work.
+        url: https://docs.scalev.dev/docs/subscriptions-overview
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - order:update
+      responses:
+        "200":
+          description: The subscription, no longer set to stop.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantSubscriptionDetail"
+        "400":
+          description: Malformed request, such as an ID that is not a UUID, or a subscription
+            that can no longer be resumed because the business no longer sells any of its
+            products. The reason is in error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: Missing or invalid business API key or OAuth access token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: The credential lacks the required scope.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "404":
+          description: No subscription with this ID exists in the selected business.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "422":
+          description: The subscription is not active, or is not set to stop at period end.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+              example:
+                error_code: subscription_not_resumable
+                error: The subscription is not active or is not set to cancel at period end
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
   /v3/customer-privacy:
     get:
       tags:
@@ -13459,6 +13748,14 @@ components:
       name: checkout_intent_id
       in: path
       required: true
+      schema:
+        type: string
+        format: uuid
+    MerchantSubscriptionId:
+      name: id
+      in: path
+      required: true
+      description: Subscription ID, the id field of a subscription.
       schema:
         type: string
         format: uuid
@@ -33614,6 +33911,685 @@ components:
           nullable: true
         page_size:
           type: integer
+    MerchantSubscriptionCollection:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - is_paginated
+        - has_next
+        - has_previous
+        - next_cursor
+        - previous_cursor
+        - page_size
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/MerchantSubscription"
+        is_paginated:
+          type: boolean
+          enum:
+            - true
+        has_next:
+          type: boolean
+        has_previous:
+          type: boolean
+        next_cursor:
+          type: string
+          nullable: true
+        previous_cursor:
+          type: string
+          nullable: true
+        page_size:
+          type: integer
+    MerchantSubscription:
+      type: object
+      description: A subscription that a customer holds on the business's recurring products,
+        as returned in a list.
+      additionalProperties: false
+      required:
+        - id
+        - subscription_id
+        - interval
+        - interval_count
+        - current_period_start
+        - current_period_end
+        - status
+        - activated_at
+        - canceled_at
+        - expired_at
+        - is_cancel_at_period_end
+        - business_id
+        - customer_id
+        - store_id
+        - business_customer_id
+        - is_active
+        - inserted_at
+        - updated_at
+        - store
+        - customer
+        - subscription_items
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Subscription ID. Use it in request paths and as the key in your own records.
+        subscription_id:
+          type: string
+          description: Human-readable reference shown to the merchant and the customer.
+          example: SUB-261209KQZRTWA
+        interval:
+          $ref: "#/components/schemas/MerchantSubscriptionInterval"
+        interval_count:
+          type: integer
+          description: Number of intervals in one period. An interval of month with a count of 3
+            renews every three months.
+        current_period_start:
+          type: string
+          format: date-time
+          nullable: true
+          description: Start of the period the customer has paid for. Null until the first order
+            is paid.
+        current_period_end:
+          type: string
+          format: date-time
+          nullable: true
+          description: End of the period the customer has paid for. Null until the first order
+            is paid.
+        status:
+          $ref: "#/components/schemas/MerchantSubscriptionStatus"
+        activated_at:
+          type: string
+          format: date-time
+          nullable: true
+        canceled_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Time the subscription stops, or stopped, because it was canceled. Set as
+            soon as a cancellation is requested, while the status is still active.
+        expired_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_cancel_at_period_end:
+          type: boolean
+          description: True when the subscription is set to stop at canceled_at instead of
+            renewing.
+        business_id:
+          type: integer
+        customer_id:
+          type: integer
+        store_id:
+          type: integer
+        business_customer_id:
+          type: integer
+          nullable: true
+          description: Business the customer represents, when one is recorded. Usually null.
+        is_active:
+          type: boolean
+        inserted_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        store:
+          $ref: "#/components/schemas/MerchantSubscriptionStore"
+        customer:
+          $ref: "#/components/schemas/MerchantSubscriptionCustomer"
+        subscription_items:
+          type: array
+          description: Every item of the subscription, including canceled ones.
+          items:
+            $ref: "#/components/schemas/MerchantSubscriptionListItem"
+    MerchantSubscriptionDetail:
+      type: object
+      description: One subscription with its items, recent actions and latest renewal order.
+      additionalProperties: false
+      required:
+        - id
+        - subscription_id
+        - order_id
+        - interval
+        - interval_count
+        - current_period_start
+        - current_period_end
+        - status
+        - activated_at
+        - canceled_at
+        - expired_at
+        - is_cancel_at_period_end
+        - business_id
+        - customer_id
+        - store_id
+        - business_customer_id
+        - is_active
+        - inserted_at
+        - updated_at
+        - store
+        - customer
+        - subscription_items
+        - latest_renewal_invoice
+        - subscription_actions
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Subscription ID. Use it in request paths and as the key in your own records.
+        subscription_id:
+          type: string
+          description: Human-readable reference shown to the merchant and the customer.
+          example: SUB-261209KQZRTWA
+        order_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: ID of the first order while it is still waiting to be paid. Null once the
+            subscription is activated.
+        interval:
+          $ref: "#/components/schemas/MerchantSubscriptionInterval"
+        interval_count:
+          type: integer
+          description: Number of intervals in one period. An interval of month with a count of 3
+            renews every three months.
+        current_period_start:
+          type: string
+          format: date-time
+          nullable: true
+          description: Start of the period the customer has paid for. Null until the first order
+            is paid.
+        current_period_end:
+          type: string
+          format: date-time
+          nullable: true
+          description: End of the period the customer has paid for. Null until the first order
+            is paid.
+        status:
+          $ref: "#/components/schemas/MerchantSubscriptionStatus"
+        activated_at:
+          type: string
+          format: date-time
+          nullable: true
+        canceled_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Time the subscription stops, or stopped, because it was canceled. Set as
+            soon as a cancellation is requested, while the status is still active.
+        expired_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_cancel_at_period_end:
+          type: boolean
+          description: True when the subscription is set to stop at canceled_at instead of
+            renewing.
+        business_id:
+          type: integer
+        customer_id:
+          type: integer
+        store_id:
+          type: integer
+        business_customer_id:
+          type: integer
+          nullable: true
+          description: Business the customer represents, when one is recorded. Usually null.
+        is_active:
+          type: boolean
+        inserted_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        store:
+          $ref: "#/components/schemas/MerchantSubscriptionStore"
+        customer:
+          $ref: "#/components/schemas/MerchantSubscriptionCustomer"
+        subscription_items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MerchantSubscriptionItem"
+        latest_renewal_invoice:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/MerchantSubscriptionRenewal"
+          description: The renewal of the current period, from the moment it is scheduled until
+            the next period starts. Null when no renewal is open, which is the normal state
+            outside the renewal window.
+        subscription_actions:
+          type: array
+          description: The five most recent completed or confirmed actions, newest first.
+          items:
+            $ref: "#/components/schemas/MerchantSubscriptionAction"
+    MerchantSubscriptionStatus:
+      type: string
+      description: unactivated means the first order is not paid yet. active means the customer
+        has paid for the current period. canceled means a requested cancellation took effect.
+        expired means the period ended without a paid renewal. failed means activation could
+        not complete. canceled, expired and failed are final.
+      enum:
+        - unactivated
+        - active
+        - canceled
+        - expired
+        - failed
+    MerchantSubscriptionInterval:
+      type: string
+      enum:
+        - day
+        - week
+        - month
+        - year
+    MerchantSubscriptionStore:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - unique_id
+        - uuid
+        - name
+        - logo
+      properties:
+        id:
+          type: integer
+        unique_id:
+          type: string
+        uuid:
+          type: string
+          format: uuid
+        name:
+          type: string
+        logo:
+          type: string
+          nullable: true
+          description: Logo URL.
+    MerchantSubscriptionCustomer:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - email
+        - phone
+        - confirmed_at
+        - created_at
+        - last_updated_at
+        - status
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          nullable: true
+        email:
+          type: string
+          nullable: true
+          description: The address Scalev sends subscription emails to. Use it to find the
+            matching account in your own system.
+        phone:
+          type: string
+          nullable: true
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_updated_at:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          type: string
+          nullable: true
+    MerchantSubscriptionVariant:
+      type: object
+      description: The variant a subscription item is for. A recurring variant is one plan.
+      additionalProperties: false
+      required:
+        - id
+        - unique_id
+        - name
+        - sku
+        - product_name
+        - price
+        - currency
+        - images
+        - item_type
+        - is_file_enabled
+        - is_lms_enabled
+        - is_license_enabled
+        - pricing_type
+        - interval
+        - interval_count
+        - validity_period_unit
+        - validity_period
+      properties:
+        id:
+          type: integer
+        unique_id:
+          type: string
+          description: Stable public reference of the variant. Map it to a plan in your own
+            system.
+        name:
+          type: string
+          nullable: true
+        sku:
+          type: string
+          nullable: true
+        product_name:
+          type: string
+          nullable: true
+        price:
+          type: string
+          nullable: true
+          description: Current list price as a decimal string. An existing subscription keeps
+            the unit_price of its item.
+          example: "99000.00"
+        currency:
+          type: string
+          example: IDR
+        images:
+          type: array
+          items:
+            type: string
+        item_type:
+          type: string
+          nullable: true
+        is_file_enabled:
+          type: boolean
+          nullable: true
+        is_lms_enabled:
+          type: boolean
+          nullable: true
+        is_license_enabled:
+          type: boolean
+          nullable: true
+        pricing_type:
+          type: string
+          enum:
+            - one_time
+            - recurring
+        interval:
+          type: string
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/MerchantSubscriptionInterval"
+        interval_count:
+          type: integer
+          nullable: true
+        validity_period_unit:
+          type: string
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/MerchantSubscriptionInterval"
+        validity_period:
+          type: integer
+          nullable: true
+    MerchantSubscriptionListItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - quantity
+        - unit_price
+        - status
+        - variant
+      properties:
+        id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+        unit_price:
+          type: string
+          nullable: true
+          description: Price of one unit for each period, as a decimal string.
+          example: "99000.00"
+        status:
+          type: string
+          enum:
+            - unactivated
+            - active
+            - pending_downgrade
+            - pending_upgrade
+            - canceled
+            - expired
+            - failed
+        variant:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/MerchantSubscriptionVariant"
+    MerchantSubscriptionItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - quantity
+        - unit_price
+        - currency
+        - status
+        - activated_at
+        - canceled_at
+        - expired_at
+        - is_cancel_at_period_end
+        - orderline_id
+        - license_id
+        - subscription_id
+        - variant_id
+        - product_id
+        - inserted_at
+        - updated_at
+        - variant
+        - pending_action
+      properties:
+        id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+        unit_price:
+          type: string
+          nullable: true
+          description: Price of one unit for each period, as a decimal string.
+          example: "99000.00"
+        currency:
+          type: string
+          example: IDR
+        status:
+          type: string
+          description: revoked means the merchant withdrew the customer's access to this item
+            while the subscription itself continues.
+          enum:
+            - unactivated
+            - active
+            - pending_downgrade
+            - pending_upgrade
+            - canceled
+            - expired
+            - failed
+            - revoked
+        activated_at:
+          type: string
+          format: date-time
+          nullable: true
+        canceled_at:
+          type: string
+          format: date-time
+          nullable: true
+        expired_at:
+          type: string
+          format: date-time
+          nullable: true
+        is_cancel_at_period_end:
+          type: boolean
+        orderline_id:
+          type: string
+          format: uuid
+          nullable: true
+        license_id:
+          type: string
+          format: uuid
+          nullable: true
+        subscription_id:
+          type: string
+          format: uuid
+        variant_id:
+          type: integer
+        product_id:
+          type: integer
+        inserted_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        variant:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/MerchantSubscriptionVariant"
+        pending_action:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/MerchantSubscriptionAction"
+          description: An upgrade or downgrade of this item that has not completed yet.
+    MerchantSubscriptionRenewal:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - order_id
+        - status
+        - amount
+        - currency
+        - created_at
+        - due_date
+        - paid_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: ID of the renewal action.
+        order_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The order the customer pays to renew. Null for the short time between
+            scheduling the renewal and creating its order.
+        status:
+          type: string
+          description: scheduled means the order is not created yet. pending means the order
+            waits to be paid. confirmed means it is paid and the next period starts when the
+            current one ends.
+          enum:
+            - scheduled
+            - pending
+            - confirmed
+        amount:
+          type: string
+          nullable: true
+          description: Order total as a decimal string.
+          example: "99000.00"
+        currency:
+          type: string
+          example: IDR
+        created_at:
+          type: string
+          format: date-time
+        due_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: The order can be paid until this time, which is the end of the current
+            period.
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+    MerchantSubscriptionAction:
+      type: object
+      description: One recorded change to a subscription or to one of its items.
+      additionalProperties: false
+      required:
+        - id
+        - action_type
+        - execution_type
+        - status
+        - next_variant_config
+        - confirmed_at
+        - completed_at
+        - order_id
+        - created_by
+        - inserted_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        action_type:
+          type: string
+          enum:
+            - create
+            - renew
+            - expire
+            - cancel
+            - reactivate
+            - activation
+            - upgrade
+            - downgrade
+            - update_qty
+        execution_type:
+          type: string
+          enum:
+            - at_period_end
+            - scheduled
+            - immediate
+        status:
+          type: string
+          enum:
+            - scheduled
+            - pending
+            - confirmed
+            - completed
+            - failed
+            - replaced
+            - canceled
+        next_variant_config:
+          type: object
+          additionalProperties: true
+          description: The variant an upgrade or downgrade moves to. Empty for other actions.
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        order_id:
+          type: string
+          format: uuid
+          nullable: true
+        created_by:
+          type: object
+          additionalProperties: true
+          description: Who started the action, with name, email and avatar. Actions started by
+            Scalev itself carry the name Scalev.
+        inserted_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     CheckoutIntentPrefillItem:
       type: object
       additionalProperties: false
