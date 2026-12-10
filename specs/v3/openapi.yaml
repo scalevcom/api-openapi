@@ -185,11 +185,11 @@ paths:
       tags:
         - Apps
       operationId: createHostedApp
-      summary: Create a CLI project
+      summary: Create an Apps project
       description: |
-        Creates a bring-your-own-code project. Supply a name of 1 to 100 characters. The pilot allows three active projects per business.
+        Creates a project that members can open in Apps AI or edit with Git. Supply a name of 1 to 100 characters. The pilot allows three active projects per business.
 
-        In a directory initialized with `scalev init`, create and link a new CLI project with
+        In a directory initialized with `scalev init`, create and link the project with
 
         ```sh
         scalev link --name "Editorial CMS"
@@ -210,7 +210,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
+          description: "Apps access or the project creation permission is missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -316,7 +316,7 @@ paths:
       operationId: getHostedApp
       summary: Read an Apps project
       description: |
-        Returns the project and recent deployment history for either source.
+        Returns the project and its recent deployments.
 
         Show the linked project and its deployment history with
 
@@ -353,6 +353,65 @@ paths:
           description: Owner access, Apps pilot or required scope missing
         "404":
           description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/git:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getHostedAppGitSource
+      tags: [Apps]
+      summary: Get the project's active Git remote and branch
+      description: |
+        Clone with `scalev git clone --project PROJECT_ID`, or add a remote to an existing checkout with `scalev git remote add --project PROJECT_ID`.
+        Git changes update the project draft. Hosted Preview and Production each require an explicit release action.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:read]
+      responses:
+        "200":
+          description: Source repository and synchronization status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, branch, github_connected, refresh_required, sync_status]
+                properties:
+                  url: { type: string, format: uri }
+                  branch: { type: string }
+                  github_connected: { type: boolean }
+                  refresh_required: { type: boolean }
+                  sync_status: { type: string, enum: [disconnected, connecting, connected, failed] }
+                  verified_commit: { type: string, nullable: true }
+        "403": { description: Apps access or read permission required. }
+        "404": { description: Project unavailable. }
+  /v3/hosted-apps/{id}/git/credentials:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: createHostedAppGitCredential
+      tags: [Apps]
+      summary: Issue a temporary credential for one project
+      description: |
+        The Scalev CLI invokes this endpoint from its Git credential helper. A connected GitHub project returns its upstream URL and uses the developer's GitHub credentials.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:update]
+      responses:
+        "200":
+          description: Git credentials for this project or the connected GitHub URL.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string, format: uri }
+                  username: { type: string }
+                  password: { type: string, format: password }
+                  expires_in: { type: integer, description: Credential lifetime in seconds. }
+        "403": { description: Apps plan and update permission required. }
+        "404": { description: Project unavailable. }
   /v3/hosted-apps/{id}/secrets:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -13658,7 +13717,7 @@ components:
           tokenUrl: https://api.scalev.com/v3/oauth/token
           scopes:
             hosted_app:list: List projects.
-            hosted_app:create: Create CLI projects.
+            hosted_app:create: Create Apps projects.
             hosted_app:update: Rename projects.
             hosted_app:delete: Archive projects.
             hosted_app:read: View Apps projects, deployments, metrics and health.
@@ -16166,6 +16225,9 @@ components:
           format: date-time
         source:
           type: string
+          deprecated: true
+          readOnly: true
+          description: Legacy creation metadata kept for older clients. Use project permissions for editing and release actions.
           enum:
             - external
             - gutenberg
