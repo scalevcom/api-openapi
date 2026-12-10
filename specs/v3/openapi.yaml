@@ -700,6 +700,94 @@ paths:
               required:
                 - artifact
                 - sha256
+  /v3/hosted-apps/{id}/file-uploads:
+    post:
+      tags: [Apps]
+      operationId: createHostedAppFileUpload
+      summary: Authorize one file upload to hosted Preview
+      description: |
+        Use `scalev files upload cover.png --json` from a linked project. For an API client, request a grant with the file's name, MIME type, byte count and SHA-256 digest. PUT the exact bytes to the returned URL within five minutes with only `Authorization: Bearer <token>`. A successful PUT returns HTTP 201 and the object key. Repeating the same upload is safe. The app reads the key using its server-side FILES binding. Uploading does not publish code or copy the file to Production.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:update]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, size, content_type, sha256]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 255}
+                size: {type: integer, minimum: 1, maximum: 10485760}
+                content_type: {type: string, example: image/png, maxLength: 128}
+                sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+      responses:
+        "200":
+          description: Short-lived single-file Preview grant. Keep the token private.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, url, token, expires_at]
+                properties:
+                  key: {type: string}
+                  url: {type: string, format: uri}
+                  token: {type: string}
+                  expires_at: {type: string, format: date-time}
+        "400": {description: Invalid file metadata}
+        "403": {description: Missing eligibility or update permission}
+        "404": {description: Project unavailable}
+        "503": {description: Storage unavailable}
+  /v3/hosted-apps/{id}/files/copy-to-production:
+    post:
+      tags: [Apps]
+      operationId: copyHostedAppFileToProduction
+      summary: Copy a confirmed Preview file to Production
+      description: |
+        Run `scalev files copy-to-production KEY --json` to copy the Preview bytes to the identical FILES key in this project's Production environment. The key contains the file digest. A changed source must be uploaded again. The operation is safe to retry and does not publish a release.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:deploy]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key: {type: string, pattern: '^uploads/[0-9a-f]{64}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,95}$'}
+      responses:
+        "200":
+          description: Production copy confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, size, content_type, environment]
+                properties:
+                  key: {type: string}
+                  size: {type: integer}
+                  content_type: {type: string}
+                  environment: {type: string, enum: [production]}
+        "400": {description: Invalid file key}
+        "403": {description: Missing eligibility or deploy permission}
+        "404": {description: Project or source file unavailable}
+        "409": {description: Preview content changed}
+        "503": {description: Storage unavailable}
   /v3/hosted-apps/{id}/artifact-uploads:
     post:
       tags: [Apps]
