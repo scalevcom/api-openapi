@@ -230,9 +230,11 @@ paths:
       tags:
         - Apps
       operationId: renameHostedApp
-      summary: Rename an Apps project
+      summary: Rename an Apps project or change auto-deploy Preview
       description: |
-        Updates the visible project name.
+        Updates the visible project name, auto-deploy Preview, or both. Send only the fields to change.
+
+        With `auto_preview` on, every new commit on the project's default branch deploys Preview automatically: a push to Scalev Git, a push to the connected GitHub repository, or a commit saved by Apps AI. Production never changes automatically; publish it with a release. Changing `auto_preview` also needs the `hosted_app:deploy` scope; renaming needs only `hosted_app:update`.
 
         Using a restricted API key supplied through the SCALEV_API_KEY environment variable, run
 
@@ -261,7 +263,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
+          description: "Owner access, Apps pilot or required scope missing (`insufficient_scope` when changing `auto_preview` without `hosted_app:deploy`), or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -274,6 +276,9 @@ paths:
               type: object
               properties:
                 name: *a1
+                auto_preview:
+                  type: boolean
+                  description: Deploy Preview automatically for each new commit on the default branch. Requires the `hosted_app:deploy` scope.
     delete:
       tags:
         - Apps
@@ -16143,6 +16148,9 @@ components:
         error:
           type: string
           nullable: true
+        automatic:
+          type: boolean
+          description: True when Scalev started the deployment rather than a member, such as auto-deploy Preview after a new commit or taking Production down after a plan downgrade.
         inserted_at: &a2
           type: string
         updated_at: *a2
@@ -16185,6 +16193,10 @@ components:
           type: string
           nullable: true
           description: Enabled primary Production URL. Null when unpublished or when both Production addresses are disabled.
+        auto_preview:
+          type: boolean
+          default: false
+          description: When true, every new commit on the default branch deploys Preview automatically. Production never changes automatically.
     HostedHealth:
       type: object
       properties:
