@@ -230,9 +230,11 @@ paths:
       tags:
         - Apps
       operationId: renameHostedApp
-      summary: Rename an Apps project
+      summary: Rename an Apps project or change auto-deploy Preview
       description: |
-        Updates the visible project name.
+        Updates the visible project name, auto-deploy Preview, or both. Send only the fields to change.
+
+        With `auto_preview` on, every new commit on the project's default branch deploys Preview automatically: a push to Scalev Git, a push to the connected GitHub repository, or a commit saved by Apps AI. Production never changes automatically; publish it with a release. Changing `auto_preview` also needs the `hosted_app:deploy` scope; renaming needs only `hosted_app:update`.
 
         Using a restricted API key supplied through the SCALEV_API_KEY environment variable, run
 
@@ -261,7 +263,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
+          description: "Owner access, Apps pilot or required scope missing (`insufficient_scope` when changing `auto_preview` without `hosted_app:deploy`), or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -274,6 +276,9 @@ paths:
               type: object
               properties:
                 name: *a1
+                auto_preview:
+                  type: boolean
+                  description: Deploy Preview automatically for each new commit on the default branch. Requires the `hosted_app:deploy` scope.
     delete:
       tags:
         - Apps
@@ -875,6 +880,65 @@ paths:
           description: Owner access, Apps pilot or required scope missing
         "404":
           description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/versions:
+    get:
+      tags:
+        - Apps
+      operationId: listHostedAppVersions
+      summary: List versions
+      description: |
+        Lists what the project can deploy, newest first: commits on the default branch (the connected GitHub branch, otherwise Scalev Git) and builds uploaded from the CLI. Uploads are placed between commits by time.
+
+        Each version has `deployment`, its Preview build, or null when it was never deployed. When several builds exist, this is the one an environment serves, otherwise the newest. `live` lists the environments serving that build. Pass `next_cursor` back as `cursor` to read the next page. A page counts from the head it first read, so a new push does not shift later pages.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the previous page.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  versions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/HostedAppVersion"
+                  has_more:
+                    type: boolean
+                  next_cursor:
+                    type: string
+                    nullable: true
+        "400":
+          description: Invalid limit or cursor
+        "403":
+          description: Owner access, Apps pilot or required scope missing
+        "404":
+          description: Project unavailable
+        "503":
+          description: "`ai_builder_runtime_unavailable`: the Git history could not be read. Retry later."
   /v3/hosted-apps/{id}/deployments:
     post:
       tags:
@@ -883,6 +947,8 @@ paths:
       summary: Update Preview
       description: |
         Capture the editor snapshot or select the uploaded CLI artifact. Set publish to promote
+
+        To build an earlier version, pass its `commit` from List versions. It must be on the published history of the default branch, otherwise the request fails with `422 unknown_commit` and nothing is queued. Without `commit` or `artifact_id`, Preview builds the head of the default branch.
 
         Build, upload and deploy a Preview from the linked directory. Add `--publish` to promote the same artifact after Preview succeeds.
 
@@ -914,6 +980,8 @@ paths:
           description: Project or deployment unavailable
         "409":
           description: Version or idempotency conflict
+        "422":
+          description: "`unknown_commit`: the commit is not on the published history of the default branch."
       requestBody:
         required: true
         content:
@@ -927,6 +995,10 @@ paths:
                   minLength: 1
                   maxLength: 128
                 artifact_id: *a2
+                commit:
+                  type: string
+                  pattern: "^[0-9a-f]{40}$"
+                  description: Build this commit of the default branch instead of its head.
                 publish: *a4
               required:
                 - expected_revision
@@ -16099,6 +16171,61 @@ components:
           schema:
             $ref: "#/components/schemas/BundlePriceOptionExtendedRelation"
   schemas:
+    HostedAppVersion:
+      type: object
+      description: A commit on the default branch or a build uploaded from the CLI.
+      properties:
+        id:
+          type: string
+          description: The commit, or the artifact id of an upload.
+        kind:
+          type: string
+          enum:
+            - commit
+            - upload
+        commit:
+          type: string
+          nullable: true
+        digest:
+          type: string
+          nullable: true
+          description: SHA-256 of an uploaded build.
+        message:
+          type: string
+          nullable: true
+        author:
+          type: string
+          nullable: true
+          description: The commit author's name, or `Apps AI` for Apps AI commits.
+        committed_at:
+          type: string
+          format: date-time
+          description: When the commit landed, or when the build was uploaded.
+        deployment:
+          type: object
+          nullable: true
+          description: The Preview build made from this version.
+          properties:
+            id:
+              type: string
+              format: uuid
+            revision:
+              type: integer
+              description: The build number shown as v1, v2, and so on.
+            status:
+              type: string
+              enum:
+                - pending
+                - ready
+                - failed
+        live:
+          type: array
+          description: Environments serving this version's build.
+          items:
+            type: string
+            enum:
+              - preview
+              - production
     HostedDeployment:
       type: object
       properties:
@@ -16143,6 +16270,9 @@ components:
         error:
           type: string
           nullable: true
+        automatic:
+          type: boolean
+          description: True when Scalev started the deployment rather than a member, such as auto-deploy Preview after a new commit or taking Production down after a plan downgrade.
         inserted_at: &a2
           type: string
         updated_at: *a2
@@ -16185,6 +16315,10 @@ components:
           type: string
           nullable: true
           description: Enabled primary Production URL. Null when unpublished or when both Production addresses are disabled.
+        auto_preview:
+          type: boolean
+          default: false
+          description: When true, every new commit on the default branch deploys Preview automatically. Production never changes automatically.
     HostedHealth:
       type: object
       properties:
