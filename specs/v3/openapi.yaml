@@ -13,15 +13,17 @@ info:
 
     Store-derived public storefront routes under
     `/v3/stores/{store_id}/public/*` require
-    `X-Scalev-Storefront-Api-Key`.
+    `X-Scalev-Storefront-Api-Key`, except checkout-journey routes, which
+    require the journey's own bearer credential.
 
     Public landing page runtime routes under `/v3/pages/{page_unique_id}/*`
     require `X-Scalev-Page-Api-Key` and do not accept storefront public API
     keys.
 
     Storefront API requests made with `X-Scalev-Storefront-Api-Key`,
-    page runtime requests made with `X-Scalev-Page-Api-Key`, and guest-cart
-    requests made with `X-Scalev-Guest-Token` are browser client requests and
+    page runtime requests made with `X-Scalev-Page-Api-Key`, guest-cart
+    requests made with `X-Scalev-Guest-Token`, and checkout-journey requests
+    are browser client requests and
     use the direct client/IP rate limiter. Machine-authenticated business
     requests are rate-limited per API key or OAuth installation. Rate-limit
     metadata is returned in `X-Ratelimit-*` headers, and `429` responses may be
@@ -44,6 +46,9 @@ tags:
     externalDocs:
       description: Capture and recover unfinished checkouts.
       url: https://docs.scalev.dev/docs/checkout-intents
+  - name: Checkout Journeys
+    description: Buyer-side upsell and downsell offers that follow a paid checkout. Each
+      journey is private and authorized by its own bearer credential.
   - name: Subscriptions
     description: Subscriptions that customers hold on a business's recurring products. Read
       them and cancel or resume them from your own backend. This is not the business's own
@@ -96,6 +101,11 @@ tags:
     description:
       Authenticated business analytics provider catalogs and pixel/container
       endpoints used when configuring landing page displays.
+  - name: Analytics Ingest
+    description:
+      Public first-party analytics event ingestion used by hosted pages.
+      Unauthenticated by design; a signed ingest token, never the URL or the
+      request body, selects the business, store and page.
   - name: OAuth Billing
     description: OAuth billing runtime, refund, and developer finance endpoints.
   - name: Customer Auth
@@ -185,11 +195,11 @@ paths:
       tags:
         - Apps
       operationId: createHostedApp
-      summary: Create a CLI project
+      summary: Create an Apps project
       description: |
-        Creates a bring-your-own-code project. Supply a name of 1 to 100 characters. The pilot allows three active projects per business.
+        Creates a project that members can open in Apps AI or edit with Git. Supply a name of 1 to 100 characters. The pilot allows three active projects per business.
 
-        In a directory initialized with `scalev init`, create and link a new CLI project with
+        In a directory initialized with `scalev init`, create and link the project with
 
         ```sh
         scalev link --name "Editorial CMS"
@@ -214,7 +224,7 @@ paths:
         "404":
           description: Project or deployment unavailable
         "409":
-          description: Version or idempotency conflict
+          description: "`ai_builder_conflict`: the business already has three active projects."
       requestBody:
         required: true
         content:
@@ -321,7 +331,7 @@ paths:
       operationId: getHostedApp
       summary: Read an Apps project
       description: |
-        Returns the project and recent deployment history for either source.
+        Returns the project and its 20 most recent deployments, newest first.
 
         Show the linked project and its deployment history with
 
@@ -358,6 +368,80 @@ paths:
           description: Owner access, Apps pilot or required scope missing
         "404":
           description: Project or deployment unavailable
+  /v3/hosted-apps/{id}/git:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getHostedAppGitSource
+      tags: [Apps]
+      summary: Read the project's Git remote
+      description: |
+        Returns the remote and branch to clone and push. Without GitHub, `url` is the Scalev remote `https://repo.scalev.app/git/PROJECT_ID.git` and `branch` is `main`. While a GitHub repository is connected, `url` and `branch` point to GitHub, and pushes to the Scalev remote are rejected with HTTP 403. While GitHub is still connecting, those pushes return HTTP 409; retry once it connects.
+
+        A push changes neither environment unless `auto_preview` is on, which deploys Preview. Production changes only through a release.
+
+        Clone the project with the Scalev credential helper configured, or add the remote to an existing checkout:
+
+        ```sh
+        scalev git clone --project PROJECT_ID
+        scalev git remote add --project PROJECT_ID
+        ```
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:read]
+      responses:
+        "200":
+          description: Active Git remote and GitHub connection status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, branch, github_connected, refresh_required, sync_status]
+                properties:
+                  url: { type: string, format: uri }
+                  branch: { type: string }
+                  github_connected: { type: boolean, description: True only while `sync_status` is `connected`. }
+                  refresh_required: { type: boolean }
+                  sync_status: { type: string, enum: [disconnected, connecting, connected, failed], description: "GitHub connection state. `disconnected` when no repository is linked." }
+                  verified_commit: { type: string, nullable: true, description: "Last synced commit of the connected GitHub branch, otherwise the head of `main` on the Scalev remote. Null before the first commit." }
+        "403": { description: "Owner access, Apps pilot or required scope missing" }
+        "404": { description: Project unavailable }
+        "503": { description: "`ai_builder_runtime_unavailable`: the Git source could not be read. Retry later." }
+  /v3/hosted-apps/{id}/git/credentials:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: createHostedAppGitCredential
+      tags: [Apps]
+      summary: Issue a temporary Git credential
+      description: |
+        Issues a password for this project's Scalev remote only, valid for 10 minutes, with the username `scalev`. The credential helper that `scalev git clone` and `scalev git remote add` configure calls this endpoint for you.
+
+        While a GitHub repository is connected, the response holds only the GitHub `url`. Authenticate to GitHub with your own credentials.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:update]
+      responses:
+        "200":
+          description: Credential for the Scalev remote, or only the connected GitHub URL. Keep the password private.
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: ['private, no-store']}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string, format: uri }
+                  username: { type: string, enum: [scalev] }
+                  password: { type: string, format: password }
+                  expires_in: { type: integer, example: 600, description: Credential lifetime in seconds. }
+        "403": { description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
+        "404": { description: Project unavailable }
+        "503": { description: "`ai_builder_runtime_unavailable`: the credential could not be issued. Retry later." }
   /v3/hosted-apps/{id}/secrets:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -625,22 +709,27 @@ paths:
                     $ref: "#/components/schemas/HostedDeployment"
                   runtime:
                     type: object
+                    description: Up to 20 recent failures per environment from the last 7 days, including errors during responses that returned HTTP 200.
                     properties:
                       preview:
                         type: array
+                        maxItems: 20
                         items:
                           type: object
                           properties:
                             at: *a1
-                            status: &a3
+                            status: &hostedFailureStatus
                               type: integer
+                              nullable: true
+                              description: HTTP status, or null when none was recorded.
                       production:
                         type: array
+                        maxItems: 20
                         items:
                           type: object
                           properties:
                             at: *a1
-                            status: *a3
+                            status: *hostedFailureStatus
         "400":
           description: Invalid parameters
         "403":
@@ -682,7 +771,8 @@ paths:
                 properties:
                   id: *a2
                   project_id: *a2
-                  size: *a3
+                  size: &a3
+                    type: integer
                   sha256: *a1
                   inserted_at: *a1
         "400":
@@ -705,6 +795,113 @@ paths:
               required:
                 - artifact
                 - sha256
+  /v3/hosted-apps/{id}/file-uploads:
+    post:
+      tags: [Apps]
+      operationId: createHostedAppFileUpload
+      summary: Authorize one file upload to Preview
+      description: |
+        Request a grant with the file's name, MIME type, byte count and SHA-256 digest. Then PUT the exact bytes to the returned `url` within five minutes, sending only `Authorization: Bearer <token>`. Keep the token private.
+
+        The key is `uploads/<sha256>/<name>`, where the name keeps letters, digits, `_`, `.` and `-`, up to 96 characters. A successful PUT returns HTTP 201 with `key`, `size`, `content_type` and `environment` set to `preview`. Bytes that don't match the size or digest return HTTP 400, and an expired token returns HTTP 401. Repeating the same upload is safe.
+
+        The app reads the key through its server-side `FILES` binding. Uploading changes only Preview storage. It doesn't deploy code or copy the file to Production.
+
+        From a linked project directory, run
+
+        ```sh
+        scalev files upload cover.png --json
+        ```
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:update]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, size, content_type, sha256]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 255, description: File name of 1 to 255 bytes.}
+                size: {type: integer, minimum: 1, maximum: 10485760}
+                content_type: {type: string, maxLength: 128, pattern: '^[\w.+-]+/[\w.+-]+$', example: image/png}
+                sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+      responses:
+        "200":
+          description: Single-file Preview upload grant
+          headers:
+            Cache-Control:
+              schema: {type: string, enum: ['private, no-store']}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, url, token, expires_at]
+                properties:
+                  key: {type: string}
+                  url: {type: string, format: uri}
+                  token: {type: string}
+                  expires_at: {type: string, format: date-time}
+        "400": {description: Invalid file metadata}
+        "403": {description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."}
+        "404": {description: Project unavailable}
+        "503": {description: "`ai_builder_runtime_unavailable`: file storage is unavailable. Retry later."}
+  /v3/hosted-apps/{id}/files/copy-to-production:
+    post:
+      tags: [Apps]
+      operationId: copyHostedAppFileToProduction
+      summary: Copy a Preview file to Production
+      description: |
+        Copies the Preview bytes to the same `FILES` key in Production. Only `uploads/` keys can be copied. Scalev checks the bytes against the digest in the key, so a changed file returns HTTP 409 and must be uploaded again. Retrying is safe. Copying doesn't publish a release.
+
+        From a linked project directory, run
+
+        ```sh
+        scalev files copy-to-production KEY --json
+        ```
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:deploy]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              properties:
+                key: {type: string, pattern: '^uploads/[0-9a-f]{64}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,95}$'}
+      responses:
+        "200":
+          description: Production copy confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, size, content_type, environment]
+                properties:
+                  key: {type: string}
+                  size: {type: integer}
+                  content_type: {type: string}
+                  environment: {type: string, enum: [production]}
+        "400": {description: Invalid file key}
+        "403": {description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."}
+        "404": {description: Project or Preview file unavailable}
+        "409": {description: The Preview file changed since it was uploaded}
+        "503": {description: "`ai_builder_runtime_unavailable`: file storage is unavailable. Retry later."}
   /v3/hosted-apps/{id}/artifact-uploads:
     post:
       tags: [Apps]
@@ -1057,7 +1254,10 @@ paths:
                     - publish
                     - rollback
                     - unpublish
-                deployment_id: *a2
+                deployment_id:
+                  type: string
+                  format: uuid
+                  description: Required for `publish` and `rollback`. A `ready` deployment of this project; its build is released without rebuilding. Otherwise the request fails with 409.
               required:
                 - action
                 - expected_revision
@@ -1665,7 +1865,7 @@ paths:
         - Storefront
       operationId: searchStorefrontLocations
       summary: Search storefront delivery locations
-      description: Public storefront endpoint. Supports direct province, city, district, or subdistrict search.
+      description: Public storefront endpoint. Returns up to 25 matches for a province, city, district, or subdistrict search. Pagination is not supported; use a more specific search term to narrow the results. Sending `page` above 1 or a cursor parameter such as `next_cursor` returns 400. On 503, retry the same request after the `Retry-After` delay.
       parameters:
         - name: search
           in: query
@@ -1675,22 +1875,12 @@ paths:
         - name: page_size
           in: query
           required: false
+          description: Maximum number of matches to return. Larger values are treated as 25.
           schema:
             type: integer
+            default: 25
             minimum: 1
-            maximum: 100
-        - name: next_cursor
-          in: query
-          required: false
-          schema:
-            type: string
-          description: Cursor returned by the previous response. Use only one of `next_cursor` or `previous_cursor`.
-        - name: previous_cursor
-          in: query
-          required: false
-          schema:
-            type: string
-          description: Cursor returned by the previous response. Use only one of `next_cursor` or `previous_cursor`.
+            maximum: 25
       responses:
         "200":
           description: Location search results
@@ -1698,8 +1888,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StorefrontLocationListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "404":
           $ref: "#/components/responses/NotFoundResponse"
+        "503":
+          $ref: "#/components/responses/LocationSearchBusyResponse"
   /v3/stores/{store_id}/public/locations/provinces:
     parameters:
       - $ref: "#/components/parameters/StoreId"
@@ -2047,7 +2241,11 @@ paths:
         Page-scoped public endpoint for landing page location lookup. Requires the
         page public API key for the `page_unique_id` path page and validates
         the browser origin against domains attached to the page, or the
-        business domains when the page has no attached domains.
+        business domains when the page has no attached domains. Returns up to
+        25 matches. Pagination is not supported; use a more specific search
+        term to narrow the results. Sending `page` above 1 or a cursor parameter
+        such as `next_cursor` returns 400. On 503, retry the same request after
+        the `Retry-After` delay.
       parameters:
         - name: search
           in: query
@@ -2057,22 +2255,12 @@ paths:
         - name: page_size
           in: query
           required: false
+          description: Maximum number of matches to return. Larger values are treated as 25.
           schema:
             type: integer
+            default: 25
             minimum: 1
-            maximum: 100
-        - name: next_cursor
-          in: query
-          required: false
-          schema:
-            type: string
-          description: Cursor returned by the previous response. Use only one of `next_cursor` or `previous_cursor`.
-        - name: previous_cursor
-          in: query
-          required: false
-          schema:
-            type: string
-          description: Cursor returned by the previous response. Use only one of `next_cursor` or `previous_cursor`.
+            maximum: 25
       responses:
         "200":
           description: Location search results
@@ -2080,8 +2268,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StorefrontLocationListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "404":
           $ref: "#/components/responses/NotFoundResponse"
+        "503":
+          $ref: "#/components/responses/LocationSearchBusyResponse"
   /v3/pages/{page_unique_id}/locations/provinces:
     parameters:
       - $ref: "#/components/parameters/PageUniqueId"
@@ -2356,7 +2548,8 @@ paths:
       description: >
         Page-scoped public endpoint used by `Scalev.analytics.track("meta",
         payload)` and `Scalev.analytics.track("facebook", payload)`. The page
-        path and API key select the page analytics configuration.
+        path and API key select the page analytics configuration. A `domain`
+        value in the body is still accepted but does not change that selection.
       requestBody:
         $ref: "#/components/requestBodies/StorefrontMetaConversionEventRequestBody"
       responses:
@@ -2378,7 +2571,8 @@ paths:
       description: >
         Page-scoped public endpoint used by
         `Scalev.analytics.track("tiktok", payload)`. The page path and API key
-        select the page analytics configuration.
+        select the page analytics configuration. A `domain` value in the body is
+        still accepted but does not change that selection.
       requestBody:
         $ref: "#/components/requestBodies/StorefrontTiktokConversionEventRequestBody"
       responses:
@@ -2401,7 +2595,8 @@ paths:
         Page-scoped public endpoint used by
         `Scalev.analytics.track("snackvideo", payload)` and
         `Scalev.analytics.track("kwai", payload)`. The page path and API key
-        select the page analytics configuration.
+        select the page analytics configuration. A `domain` value in the body is
+        still accepted but does not change that selection.
       requestBody:
         $ref: "#/components/requestBodies/StorefrontSnackVideoConversionEventRequestBody"
       responses:
@@ -2411,6 +2606,335 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "404":
           $ref: "#/components/responses/NotFoundResponse"
+  /v3/stores/{store_id}/public/checkout-journeys/{journey_id}:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/CheckoutJourneyId"
+    get:
+      tags:
+        - Checkout Journeys
+      operationId: getCheckoutJourney
+      summary: Read a checkout journey
+      description: >
+        Returns the journey's saved state. This read does not synchronize
+        payment, availability or expiry, and does not open the offer; use
+        resume for that. If the original order no longer has a successful
+        electronic payment, the response shows the journey as `complete`
+        without an offer, but nothing is saved.
+      security:
+        - checkoutJourneyAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/CheckoutJourneyResponse"
+        "404":
+          $ref: "#/components/responses/CheckoutJourneyNotFoundResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/stores/{store_id}/public/checkout-journeys/{journey_id}/resume:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/CheckoutJourneyId"
+    post:
+      tags:
+        - Checkout Journeys
+      operationId: resumeCheckoutJourney
+      summary: Resume a checkout journey
+      description: >
+        Synchronizes payment, availability and expiry, saves the resulting
+        progress, and returns the current state. Every offer action runs the
+        same synchronization first.
+
+
+        The journey waits in `waiting_payment` until the original order is
+        `paid` or `settled` through an electronic payment method; then it
+        moves to Upsell 1. Confirming the order, a payment-provider return or
+        creating an invoice is not payment. Orders paid by bank transfer, COD,
+        marketplace or no payment never get offers, even when the checkout page
+        also offers E-Payment. An existing journey whose original order isn't
+        eligible completes without sending invitations. If the business's plan
+        no longer includes checkout offers, the journey completes.
+
+
+        Each offer's deadline (`expires_at`) is set when the offer becomes
+        available, before any email or WhatsApp invitation is queued, and
+        invitations show that deadline. Opening or reloading the offer never
+        resets it. When an offer without an invoice reaches its deadline, the
+        whole journey completes with `completion_reason: offer_expired`
+        instead of following the offer's accept or decline route. Once an offer
+        invoice exists, the deadline no longer applies and the invoice keeps
+        its normal payment lifecycle.
+
+
+        An offer is passed over along its decline route, without an invoice or
+        invitation, when any of its items is out of stock or isn't owned by the
+        checkout business, or when its known final total is outside IDR 10,000
+        to IDR 1,000,000,000. The limit applies to the whole payable total,
+        including quantity, discounts, shipping and fees, not to unit prices.
+        When the total depends on delivery details the buyer hasn't given yet,
+        it is checked once they are supplied. Each offer is presented at most
+        once per customer and Checkout Flow: a later journey that reaches the
+        same offer moves on along its accept route if the customer bought it,
+        otherwise along its decline route. Active journeys keep the flow
+        snapshot published at the original checkout.
+      security:
+        - checkoutJourneyAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/CheckoutJourneyResponse"
+        "404":
+          $ref: "#/components/responses/CheckoutJourneyNotFoundResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/stores/{store_id}/public/checkout-journeys/{journey_id}/finish:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/CheckoutJourneyId"
+    post:
+      tags:
+        - Checkout Journeys
+      operationId: finishCheckoutJourney
+      summary: Finish a checkout journey
+      description: >
+        Completes the journey and returns its Thank You state. The current
+        offer, if any, is recorded as declined. Successful orders stay in
+        `orders`. A pending offer invoice can still be paid; the paid order
+        then appears in `orders` without reopening the journey.
+      security:
+        - checkoutJourneyAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/CheckoutJourneyResponse"
+        "404":
+          $ref: "#/components/responses/CheckoutJourneyNotFoundResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/stores/{store_id}/public/checkout-journeys/{journey_id}/offers/{offer_id}/activate:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/CheckoutJourneyId"
+      - $ref: "#/components/parameters/CheckoutJourneyOfferId"
+    post:
+      tags:
+        - Checkout Journeys
+      operationId: activateCheckoutJourneyOffer
+      summary: Open an offer
+      description: >
+        Marks the current offer as opened. Call it when the buyer actually
+        sees the offer, not for previews or background fetches. Summary,
+        shipping options and accept require an opened offer. Activation
+        records `opened_at` and keeps `expires_at`, which was set when the
+        offer became available. Repeating it changes nothing. The request
+        body is ignored.
+      security:
+        - checkoutJourneyAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/CheckoutJourneyResponse"
+        "404":
+          $ref: "#/components/responses/CheckoutJourneyNotFoundResponse"
+        "409":
+          $ref: "#/components/responses/CheckoutJourneyOfferChangedResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/stores/{store_id}/public/checkout-journeys/{journey_id}/offers/{offer_id}/accept:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/CheckoutJourneyId"
+      - $ref: "#/components/parameters/CheckoutJourneyOfferId"
+    post:
+      tags:
+        - Checkout Journeys
+      operationId: acceptCheckoutJourneyOffer
+      summary: Accept an offer
+      description: >
+        Creates a separate order for the offer through the normal checkout
+        pipeline. Buyer details, payment method, destination and notes come
+        from the original order, with missing details filled from successful
+        orders in the same journey. Prices, shipping and totals are calculated
+        by Scalev; other request fields are ignored. Open the offer first; an
+        offer that hasn't been opened returns 400.
+
+
+        The response's `payment_order` and `redirect_url` point to the new
+        order's payment. Accepting again while that invoice is pending returns
+        the same invoice. The journey moves to the accept destination only
+        after the payment is confirmed. An invoice created before the offer
+        expires stays payable until its own payment deadline.
+
+
+        Digital-only offers skip shipping. Physical offers ship to the original
+        destination with a current eligible shipping option, picked as in
+        summary. If required contact or delivery details are missing, the
+        response is 422 with `error_code: checkout_details_required` and
+        `errors.required_fields`, and no order is created; send them in
+        `checkout_details`. If the final total is outside the E-Payment limit,
+        the offer is passed over along its decline route and the response is
+        409.
+      security:
+        - checkoutJourneyAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutJourneyOfferInput"
+      responses:
+        "200":
+          $ref: "#/components/responses/CheckoutJourneyResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "404":
+          $ref: "#/components/responses/CheckoutJourneyNotFoundResponse"
+        "409":
+          $ref: "#/components/responses/CheckoutJourneyOfferChangedResponse"
+        "422":
+          description: Required contact or delivery details are missing. No order is created.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiErrorResponse"
+                  - type: object
+                    properties:
+                      error_code:
+                        type: string
+                        enum: [checkout_details_required]
+                      errors:
+                        type: object
+                        properties:
+                          required_fields:
+                            $ref: "#/components/schemas/CheckoutJourneyRequiredFields"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/stores/{store_id}/public/checkout-journeys/{journey_id}/offers/{offer_id}/skip:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/CheckoutJourneyId"
+      - $ref: "#/components/parameters/CheckoutJourneyOfferId"
+    post:
+      tags:
+        - Checkout Journeys
+      operationId: skipCheckoutJourneyOffer
+      summary: Decline an offer
+      description: >
+        Declines the current offer and moves to its decline destination.
+        By default, Upsell 1 declines to Downsell 1, Upsell 2 and Downsell 1
+        decline to Downsell 2, and Downsell 2 declines to Thank You. Any decline
+        route can instead go straight to Thank You. A declined offer is not
+        offered to the same customer again in this Checkout Flow. The request
+        body is ignored.
+      security:
+        - checkoutJourneyAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/CheckoutJourneyResponse"
+        "404":
+          $ref: "#/components/responses/CheckoutJourneyNotFoundResponse"
+        "409":
+          $ref: "#/components/responses/CheckoutJourneyOfferChangedResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/stores/{store_id}/public/checkout-journeys/{journey_id}/offers/{offer_id}/shipping-options:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/CheckoutJourneyId"
+      - $ref: "#/components/parameters/CheckoutJourneyOfferId"
+    post:
+      tags:
+        - Checkout Journeys
+      operationId: getCheckoutJourneyOfferShippingOptions
+      summary: List offer shipping options
+      description: >
+        Lists eligible shipping options for the offer's items to the original
+        order's destination. Digital-only offers return an empty collection.
+        Buyers don't choose shipping on offer pages; accept picks the option.
+        Open the offer first. Use `checkout_details` to fill missing
+        destination fields; a missing location returns 400.
+      security:
+        - checkoutJourneyAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutJourneyOfferInput"
+      responses:
+        "200":
+          description: Eligible shipping options
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            X-Robots-Tag:
+              schema:
+                type: string
+                enum: ["noindex, nofollow"]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorefrontCheckoutShippingOptionsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "404":
+          $ref: "#/components/responses/CheckoutJourneyNotFoundResponse"
+        "409":
+          $ref: "#/components/responses/CheckoutJourneyOfferChangedResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/stores/{store_id}/public/checkout-journeys/{journey_id}/offers/{offer_id}/summary:
+    parameters:
+      - $ref: "#/components/parameters/StoreId"
+      - $ref: "#/components/parameters/CheckoutJourneyId"
+      - $ref: "#/components/parameters/CheckoutJourneyOfferId"
+    post:
+      tags:
+        - Checkout Journeys
+      operationId: getCheckoutJourneyOfferSummary
+      summary: Quote an offer
+      description: >
+        Quotes the current offer from the original order's details: item
+        prices, shipping and fees. Open the offer first. Variant prices are the
+        lower of the offer price saved in the journey and the current catalogue
+        price; bundles keep their price-option price. Physical offers prefer
+        the original courier service, aggregator and warehouse, then the lowest
+        current cost. If required details are missing, the response contains
+        only `required_fields` and `offer_products`. A complete quote has an
+        empty `required_fields` and all totals. Quotes don't create orders or
+        reserve stock. If the final total is outside the E-Payment limit, the
+        offer is passed over along its decline route and the response is 409.
+      security:
+        - checkoutJourneyAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutJourneyOfferInput"
+      responses:
+        "200":
+          description: Offer quote
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                enum: [no-store]
+            X-Robots-Tag:
+              schema:
+                type: string
+                enum: ["noindex, nofollow"]
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckoutJourneyOfferSummary"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "404":
+          $ref: "#/components/responses/CheckoutJourneyNotFoundResponse"
+        "409":
+          $ref: "#/components/responses/CheckoutJourneyOfferChangedResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
   /v3/stores/{store_id}/public/checkout/shipping-options:
     parameters:
       - $ref: "#/components/parameters/StoreId"
@@ -2689,7 +3213,12 @@ paths:
         - OAuth
       operationId: getOAuthApplicationPublic
       summary: Get public OAuth application metadata
-      description: "No OAuth installation scope. OAuth flow endpoint."
+      description: >-
+        No OAuth installation scope. OAuth flow endpoint. Returns the public
+        metadata of the OAuth application behind `client_id`: `client_id`,
+        `name`, `description`, `logo_url`, `homepage_url` and `redirect_uri`.
+        For registered and Client ID Metadata Document clients, these values
+        describe the Scalev OAuth application the registration is attached to.
       parameters:
         - description: OAuth client ID.
           in: query
@@ -2697,7 +3226,11 @@ paths:
           required: true
           schema:
             type: string
-        - description: Redirect URI that must exactly match the application configuration.
+        - description: Redirect URI configured for the application or
+            registered for the client. URIs are compared after lowercasing the
+            scheme and host and removing a default port and a trailing slash.
+            For registered clients, an HTTP loopback redirect URI registered
+            without a port also matches any port.
           in: query
           name: redirect_uri
           required: true
@@ -2761,7 +3294,10 @@ paths:
         Dynamic Client Registration endpoint for platform clients. Registrations
         are attached to Scalev's official OAuth application for supported
         resource audiences. Public clients should use
-        `token_endpoint_auth_method=none` and PKCE.
+        `token_endpoint_auth_method=none` and S256 PKCE. Registration needs no
+        authentication and grants no business access. The `scope` registration
+        field is ignored; request scopes during authorization, where the
+        merchant approves them.
       requestBody:
         $ref: "#/components/requestBodies/OAuthClientRegistrationRequestBody"
       responses:
@@ -2779,7 +3315,12 @@ paths:
         No OAuth installation scope. OAuth flow endpoint. Confidential clients
         authenticate with `client_secret_post` or HTTP Basic auth. Public client
         registrations with `token_endpoint_auth_method=none` omit
-        `client_secret` and must use PKCE.
+        `client_secret`. Every authorization-code exchange must send a
+        `code_verifier` that matches the S256 code challenge from the
+        authorization request. Refresh issues tokens only for the businesses
+        whose installation is still active and enabled; revoked or disabled
+        businesses are left out and the others stay usable. Refresh returns
+        `invalid_grant` when none remain.
       requestBody:
         $ref: "#/components/requestBodies/OAuthTokenRequestBody"
       responses:
@@ -2807,7 +3348,13 @@ paths:
         - OAuth
       operationId: introspectOAuthToken
       summary: Introspect an OAuth access or refresh token
-      description: "No OAuth installation scope. OAuth flow endpoint."
+      description: >-
+        No OAuth installation scope. OAuth flow endpoint. Returns
+        `active: true` while at least one business in the token still has an
+        active, enabled installation. `scopes` combines the scopes of those
+        businesses, and `authorized_business_ids` lists every business the
+        token was issued for. Returns `active: false` when no such business
+        remains.
       requestBody:
         $ref: "#/components/requestBodies/GenericJsonRequestBody"
       responses:
@@ -3045,7 +3592,13 @@ paths:
         The store must belong to the same business. An unpublished HTML
         Checkout draft may be saved before it has a product; creating it
         published requires at least one `variant_id` or
-        `bundle_price_option_id`.
+        `bundle_price_option_id`. Supported base64 images embedded in
+        `page_display.html_document` are uploaded before the page is created
+        and replaced with CDN URLs; read the saved display for the canonical
+        source. Invalid embedded images return 422 and upload failures return
+        503. After image replacement, the HTML document must be at most 1 MiB
+        (1,048,576 UTF-8 bytes); a larger document returns 422 before any
+        upload.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -3066,6 +3619,12 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
         "422":
           $ref: "#/components/responses/ValidationFailedResponse"
+        "503":
+          description: Embedded images could not be uploaded. Nothing was saved; retry the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
   /v3/pages/simplified:
     get:
       tags:
@@ -3275,7 +3834,13 @@ paths:
       summary: Create a landing page display
       description: >-
         Creates a new display for an existing landing page. The request body
-        below documents the HTML Mode page display payload.
+        below documents the HTML Mode page display payload. Content saves upload
+        supported base64 images embedded in `html_document` and replace them
+        with CDN URLs; use the returned `html_document` as the canonical source.
+        Invalid embedded images return 422, upload failures return 503, and
+        changes made to the page while images were uploading return 409. After
+        image replacement, the HTML document must be at most 1 MiB (1,048,576
+        UTF-8 bytes); a larger document returns 422 before any upload.
         Saving the first checkout form initializes an unbound page's `store_id`
         from `form_display.store_id` immediately, before publication. The store
         must belong to the same business. An existing page store association is
@@ -3302,6 +3867,12 @@ paths:
           $ref: "#/components/responses/NotFoundResponse"
         "422":
           $ref: "#/components/responses/ValidationFailedResponse"
+        "503":
+          description: Embedded images could not be uploaded. Nothing was saved; retry the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
   /v3/pages/{page_id}/page-displays/validate:
     parameters:
       - $ref: "#/components/parameters/LandingPagePageId"
@@ -3312,7 +3883,11 @@ paths:
       summary: Validate a landing page display
       description:
         Validates the same landing page display payload accepted by create
-        without persisting a page-display record.
+        without persisting a page-display record or uploading images. When HTML
+        content is supplied, `html_image_conversion` reports the source size,
+        the projected size after image replacement and the number of unique
+        embedded images. Embedded image and document size errors appear in
+        `validation_errors`.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -3704,7 +4279,14 @@ paths:
       summary: Validate Google Ads integration
       description: Requires the `google_ads:update` scope. Sends a synthetic request using Google Data
         Manager validateOnly. Records no conversion, changes no delivery state, and does not prove
-        attribution.
+        attribution. Missing Google account prerequisites return HTTP 409 with error_code
+        customer_data_terms_not_accepted (review and accept the customer data terms in Google Ads),
+        enhanced_conversions_not_enabled (enable enhanced conversions for leads), or
+        enhanced_conversions_policy_restricted (contact Google Ads support to resolve the data-policy
+        restriction). Complete the setup in the conversion-owning account under Goals > Conversions >
+        Settings, then retry. HTTP 409 is also returned with reconnect_required when the Google
+        connection must be reconnected, and with destination_pending_activation while Google cannot
+        find a newly created destination yet.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -3746,6 +4328,8 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
         "404":
           $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
         "502":
           $ref: "#/components/responses/BadGatewayResponse"
   /v3/google-ads/destinations/{id}/deliveries:
@@ -3906,6 +4490,79 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
         "404":
           $ref: "#/components/responses/NotFoundResponse"
+  /v3/public/e:
+    post:
+      tags:
+        - Analytics Ingest
+      operationId: ingestAnalyticsEvents
+      summary: Ingest first-party analytics events
+      description: >
+        Accepts a batch of first-party page-view events from a browser. Hosted
+        pages send these automatically. This endpoint is separate from the
+        advertising conversion endpoints.
+
+
+        Unauthenticated by design. The signed ingest token selects the business,
+        store and page; tenancy claimed anywhere else in the request is ignored.
+        Public page, storefront and order responses carry the token as
+        `analytics_ingest_token`, and only when the business owner has accepted
+        the required Terms and Privacy Policy versions. A token stays valid for
+        up to seven days.
+
+
+        The endpoint is designed for `navigator.sendBeacon`. Send
+        `text/plain;charset=UTF-8` with the token in the body to avoid a CORS
+        preflight. Clients that can set headers may send `application/json` and
+        put the token in `X-Scalev-Ingest-Token` instead. Either way, the body
+        must be a JSON object of at most 65,536 bytes.
+
+
+        Events are stored only when `privacy` carries a valid policy token for
+        the business, that policy has `analytics_enabled` set to true, and the
+        visitor's analytics choice allows collection in their country. Invalid
+        events are dropped and the rest of the batch is kept. Accepted, partially accepted and fully discarded
+        batches, including requests identified as automated traffic, all return
+        `204` with no per-event detail.
+      security: []
+      parameters:
+        - name: X-Scalev-Ingest-Token
+          in: header
+          required: false
+          description:
+            Signed ingest token, for clients that can set request headers. Takes
+            precedence over the body `token`.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          text/plain:
+            schema:
+              $ref: "#/components/schemas/AnalyticsIngestEnvelope"
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyticsIngestEnvelope"
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContentResponse"
+        "400":
+          description:
+            The body is not a JSON object, or `events` is missing, empty or
+            longer than 50 items.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: The ingest token is missing, invalid or expired.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "413":
+          $ref: "#/components/responses/PayloadTooLargeResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
   /v3/public/google-ads/events:
     post:
       tags: [Analytics Setup]
@@ -4124,7 +4781,7 @@ paths:
         - Analytics Setup
       operationId: deleteFacebookPixel
       summary: Delete a Facebook pixel
-      description: "Requires the `fb_pixel:delete` scope."
+      description: "Requires the `fb_pixel:delete` scope. Deletes the pixel and removes its assignments from the business's stores and all saved page versions, including checkout flows and event recipients. Also removes the pixel from legacy forms."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -4257,7 +4914,7 @@ paths:
         - Analytics Setup
       operationId: deleteTiktokPixel
       summary: Delete a TikTok pixel
-      description: "Requires the `tiktok_pixel:delete` scope."
+      description: "Requires the `tiktok_pixel:delete` scope. Deletes the pixel and removes its assignments from the business's stores and all saved page versions, including checkout flows and event recipients. Also removes the pixel from legacy forms."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -4393,7 +5050,7 @@ paths:
         - Analytics Setup
       operationId: deleteKwaiPixel
       summary: Delete a SnackVideo pixel
-      description: "Requires the `kwai_pixel:delete` scope."
+      description: "Requires the `kwai_pixel:delete` scope. Deletes the pixel and removes its assignments from the business's stores and all saved page versions, including checkout flows and event recipients."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -4457,7 +5114,11 @@ paths:
         - Analytics Setup
       operationId: createGtmContainer
       summary: Create a Google Tag Manager container
-      description: "Requires the `gtm:create` scope."
+      description: "Requires the `gtm:create` scope. `name` and `container_id` are enough to use the
+        container on Scalev pages; you don't need to list its tags. GTM follows the same marketing
+        consent decision as native pixels: it loads immediately where the visitor's country doesn't
+        require marketing consent, and elsewhere only after the visitor allows marketing or this
+        container."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -4502,7 +5163,11 @@ paths:
         - Analytics Setup
       operationId: updateGtmContainer
       summary: Update a Google Tag Manager container
-      description: "Requires the `gtm:update` scope."
+      description: "Requires the `gtm:update` scope. `name` and `container_id` are enough to use the
+        container on Scalev pages; you don't need to list its tags. GTM follows the same marketing
+        consent decision as native pixels: it loads immediately where the visitor's country doesn't
+        require marketing consent, and elsewhere only after the visitor allows marketing or this
+        container."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -4526,7 +5191,7 @@ paths:
         - Analytics Setup
       operationId: deleteGtmContainer
       summary: Delete a Google Tag Manager container
-      description: "Requires the `gtm:delete` scope."
+      description: "Requires the `gtm:delete` scope. Deletes the container and removes its assignments from the business's stores and all saved page versions, including checkout flows and event recipients. Also clears the container from legacy forms."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -6109,6 +6774,13 @@ paths:
         - scalevOAuth:
             - bundle:list
       parameters:
+        - description: Set to `self` to return only bundles owned by the authenticated business, excluding bundles shared with it. The filter applies before pagination.
+          in: query
+          name: owner_filter
+          required: false
+          schema:
+            type: string
+            enum: [self]
         - description: Number of items per page.
           in: query
           name: page_size
@@ -6547,15 +7219,22 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListLocationsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "503":
+          $ref: "#/components/responses/LocationSearchBusyResponse"
       description:
-        "Requires the `order:create` scope. Retrieve a cursor-paginated
-        list of locations with optional search."
+        "Requires the `order:create` scope. Returns up to 25 locations
+        matching an optional search term. Pagination is not supported; use a
+        more specific search term to narrow the results. Sending `page` above 1
+        or a cursor parameter such as `next_cursor` returns 400. On 503, retry
+        the same request after the `Retry-After` delay."
       parameters:
-        - description: Number of items per page.
+        - description: Maximum number of matches to return. Larger values are treated as 25.
           in: query
           name: page_size
           required: false
@@ -6564,18 +7243,6 @@ paths:
             maximum: 25
             minimum: 1
             type: integer
-        - description: Opaque cursor for the next page.
-          in: query
-          name: next_cursor
-          required: false
-          schema:
-            type: string
-        - description: Opaque cursor for the previous page.
-          in: query
-          name: previous_cursor
-          required: false
-          schema:
-            type: string
         - description: Search term for location names
           in: query
           name: search
@@ -8077,9 +8744,14 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
         "404":
           $ref: "#/components/responses/NotFoundResponse"
-      description:
-        "Requires the `order:update` scope. Trigger purchase event for
-        analytics and tracking."
+      description: >
+        Requires the `order:update` scope. Sends the order's Purchase event to
+        its saved Meta, TikTok and SnackVideo pixels and queues configured
+        Google Ads purchases. Delivery uses the consent saved when the order was
+        created: only an explicit refusal saved then blocks a recipient, and
+        later visitor choices or settings changes don't apply. Pixels that
+        already acknowledged this order's Purchase are skipped. A `200` returns
+        one result per provider and does not by itself confirm delivery.
   /v3/orders/{id}/duplicate:
     parameters:
       - $ref: "#/components/parameters/OrderId"
@@ -8693,6 +9365,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/DuplicateProductResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -8704,7 +9378,9 @@ paths:
         product including all variants, digital files, course structure (for
         courses), labels, follow-up chats, and email automation settings. The
         new product name will be suffixed with '(Copy)'. Partnership settings
-        and store associations are NOT copied."
+        are NOT copied. The copy is placed in the same active stores of the
+        business as the original; a product with LMS variants is placed only
+        in those stores that have a custom domain."
   /v3/products/{product_id}/variants:
     parameters:
       - $ref: "#/components/parameters/ProductId"
@@ -8716,7 +9392,10 @@ paths:
       description:
         "Requires the `product:update` scope. Creates a single variant for an
         existing product. The request must provide values for all configured
-        product option dimensions."
+        product option dimensions. Returns 400 if the product's active variants
+        would not all have distinct combinations of configured option values;
+        surrounding whitespace is ignored and unused option dimensions do not
+        distinguish variants."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -8746,7 +9425,9 @@ paths:
         variant on the product, or the weight of every active variant when the
         product is physical. This endpoint only accepts the `price` field for all
         product types and the `weight` field for physical products. It does not
-        create, delete, hide, or update option values on variants."
+        create, delete, hide, or update option values on variants. Returns 400
+        if two active variants share the same combination of configured option
+        values."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -9329,7 +10010,11 @@ paths:
       summary: Update one product variant
       description:
         "Requires the `product:update` scope. Updates a single variant. Product
-        update does not accept bulk variant changes."
+        update does not accept bulk variant changes. Returns 400 if, after the
+        update, two active variants of the product share the same combination
+        of configured option values, even when this variant's options are
+        unchanged. Surrounding whitespace is ignored and unused option
+        dimensions do not distinguish variants."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -9990,6 +10675,13 @@ paths:
         order and cannot be changed. Uses cursor-based pagination with default
         page size of 25 and maximum of 25."
       parameters:
+        - description: Set to `self` to return only bundles owned by the authenticated business, excluding bundles shared with it. The filter applies before pagination.
+          in: query
+          name: owner_filter
+          required: false
+          schema:
+            type: string
+            enum: [self]
         - description: "Number of items per page (default: 25, max: 25)"
           in: query
           name: page_size
@@ -13710,6 +14402,16 @@ paths:
           $ref: "#/components/responses/TooManyRequestsResponse"
 components:
   securitySchemes:
+    checkoutJourneyAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Opaque journey credential
+      description: >
+        Send `Authorization: Bearer <credential>`. The credential is the
+        fragment of the private resume URL
+        (`{origin}/f/{store_id}/{journey_id}#{credential}`) and authorizes only
+        that store and journey. Storefront, page, business and customer
+        credentials are not accepted. Don't log, share or cache it.
     bearerAuth:
       type: http
       scheme: bearer
@@ -13730,11 +14432,11 @@ components:
           tokenUrl: https://api.scalev.com/v3/oauth/token
           scopes:
             hosted_app:list: List projects.
-            hosted_app:create: Create CLI projects.
-            hosted_app:update: Rename projects.
+            hosted_app:create: Create Apps projects.
+            hosted_app:update: Rename projects, issue Git credentials and upload Preview files.
             hosted_app:delete: Archive projects.
-            hosted_app:read: View Apps projects, deployments, metrics and health.
-            hosted_app:deploy: Deploy and publish Apps.
+            hosted_app:read: View Apps projects, Git remotes, deployments, metrics and health.
+            hosted_app:deploy: Deploy and publish Apps, and copy files to Production.
             hosted_app:logs:read: View Apps request details and console output.
             hosted_app:secrets:read: List Apps secret names.
             hosted_app:secrets:preview:write: Manage Apps secrets in Preview.
@@ -13844,6 +14546,22 @@ components:
       schema:
         type: string
       description: Store `unique_id`.
+    CheckoutJourneyId:
+      name: journey_id
+      in: path
+      required: true
+      description: Journey ID from the private resume URL. It equals the original order's `id`.
+      schema:
+        type: string
+        format: uuid
+    CheckoutJourneyOfferId:
+      name: offer_id
+      in: path
+      required: true
+      description: The journey's current offer, from `current_offer.id`. Any other offer returns 409.
+      schema:
+        type: string
+        format: uuid
     BusinessStoreId:
       name: store_id
       in: path
@@ -15376,6 +16094,12 @@ components:
             $ref: "#/components/schemas/BusinessStoreSalesPersonCollectionResponseBody"
     NoContentResponse:
       description: Success with no response body
+    PayloadTooLargeResponse:
+      description: Request body exceeds the endpoint size limit
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiErrorResponse"
     BadRequestResponse:
       description: Bad Request
       content:
@@ -15435,12 +16159,63 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiErrorResponse"
+    LocationSearchBusyResponse:
+      description: Location search is temporarily unavailable. Retry the same request after the `Retry-After` delay.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying.
+          schema:
+            type: integer
+            minimum: 1
+            example: 2
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiErrorResponse"
     ConflictResponse:
       description: Conflict
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiErrorResponse"
+    CheckoutJourneyResponse:
+      description: Current journey state
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            enum: [no-store]
+        X-Robots-Tag:
+          schema:
+            type: string
+            enum: ["noindex, nofollow"]
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CheckoutJourney"
+    CheckoutJourneyNotFoundResponse:
+      description: The store, journey or journey credential is missing, invalid or doesn't match.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiErrorResponse"
+    CheckoutJourneyOfferChangedResponse:
+      description: >
+        `error_code: checkout_offer_changed`. The offer in the path is no
+        longer the current offer, for example after expiry, an availability
+        change or another request. Any automatic progress is saved. Resume to
+        get the new state, and don't repeat the buyer's action on the new offer
+        automatically.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/ApiErrorResponse"
+              - type: object
+                properties:
+                  error_code:
+                    type: string
+                    enum: [checkout_offer_changed]
     ValidationFailedResponse:
       description: Validation failed
       content:
@@ -15865,7 +16640,7 @@ components:
           schema:
             $ref: "#/components/schemas/Order"
     TriggerOrderPurchaseResponse:
-      description: Purchase event triggered sucessfully
+      description: Per-provider purchase results. A 200 does not by itself confirm provider delivery.
       content:
         application/json:
           schema:
@@ -16267,6 +17042,7 @@ components:
         url:
           type: string
           nullable: true
+          description: Address of the deployment's environment once it is ready, resolved with the project's current address settings. Preview uses the stable Preview URL. Production uses the enabled custom domain first, then the enabled Scalev address, and is null while both are off.
         error:
           type: string
           nullable: true
@@ -16296,6 +17072,7 @@ components:
           format: date-time
         source:
           type: string
+          description: How the project was created. Every new project is `gutenberg`; `external` marks older CLI-only projects. The hosted-apps endpoints treat both the same.
           enum:
             - external
             - gutenberg
@@ -16311,10 +17088,11 @@ components:
         preview_url:
           type: string
           nullable: true
+          description: Stable Preview URL, set once a Preview exists. Production address settings don't change it.
         published_url:
           type: string
           nullable: true
-          description: Enabled primary Production URL. Null when unpublished or when both Production addresses are disabled.
+          description: Enabled primary Production URL. An enabled custom domain takes precedence over the Scalev address. Null when unpublished or when both Production addresses are disabled.
         auto_preview:
           type: boolean
           default: false
@@ -16324,6 +17102,7 @@ components:
       properties:
         status:
           type: string
+          description: "`disabled` means Production is published but both of its addresses are off."
           enum:
             - unpublished
             - disabled
@@ -16344,6 +17123,7 @@ components:
         url:
           type: string
           nullable: true
+          description: Current address of the environment. Null with status `disabled`.
         version:
           type: string
           nullable: true
@@ -16497,6 +17277,7 @@ components:
         error_code:
           type: string
           nullable: true
+          description: Safe provider reason. customer_data_terms_not_accepted and enhanced_conversions_not_enabled require Google Ads setup before retrying. enhanced_conversions_policy_restricted requires Google Ads support. Unclassified Google failures use google_request_failed.
         diagnostics:
           type: object
           additionalProperties: true
@@ -16523,7 +17304,7 @@ components:
         last_error:
           type: string
           nullable: true
-          description: Safe reason code. awaiting_purchase_eligibility is returned only while the order is ineligible; eligible orders waiting for their first delivery have no error.
+          description: Safe reason code. awaiting_purchase_eligibility is returned only while the order is ineligible; eligible orders waiting for their first delivery have no error. customer_data_terms_not_accepted and enhanced_conversions_not_enabled require Google Ads setup before retrying. enhanced_conversions_policy_restricted requires Google Ads support. Unclassified Google failures use google_request_failed.
         next_attempt_at:
           type: string
           format: date-time
@@ -16717,6 +17498,7 @@ components:
         last_error:
           type: string
           nullable: true
+          description: Safe provider reason. customer_data_terms_not_accepted and enhanced_conversions_not_enabled require Google Ads setup before retrying. enhanced_conversions_policy_restricted requires Google Ads support. Unclassified Google failures use google_request_failed.
         diagnostics:
           type: object
           additionalProperties: true
@@ -17205,6 +17987,22 @@ components:
         stylesheets, import maps and document attributes are retained. Dependencies
         still require directive-specific permission in csp_policy. CSP meta tags are
         retained in source but ignored at execution with a validation warning.
+        On content saves, base64 image data URLs in image attributes (such as
+        img and source src, srcset, video poster, icon links and og:image or
+        twitter:image meta tags), style attributes and style element url()
+        values are uploaded to Scalev media storage and replaced with CDN URLs.
+        Read back the returned html_document as the canonical source. PNG, JPEG,
+        GIF, WebP, HEIC, HEIF and ICO are supported, up to 10 MiB decoded per
+        image. Unsupported or malformed embedded images return 422 with
+        guidance to use Upload Image instead. Script contents, comments, remote
+        URLs and non-image data URLs in CSS are left unchanged. An upload
+        failure returns 503 and saves nothing; a retry reuses images that were
+        already uploaded. Reads and settings-only saves never convert images.
+        After image replacement, supplied HTML content must be at most
+        1,048,576 UTF-8 bytes (1 MiB), including inline scripts and styles. The
+        limit is checked before any upload, and a larger document returns 422.
+        Existing larger documents stay readable, and settings-only saves that
+        omit source fields preserve them.
       example: '<!doctype html><html lang="id"><head><title>My page</title><style>main { color: #111827; }</style></head><body><main>Hello</main><script>console.log(Scalev.data.get());</script></body></html>'
     TrackingAssets:
       type: object
@@ -17980,6 +18778,24 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LandingPageDisplayValidationIssue"
+        html_image_conversion:
+          type: object
+          additionalProperties: false
+          description: Present when HTML content is supplied and can be converted.
+          required:
+            - source_bytes
+            - final_bytes
+            - image_count
+          properties:
+            source_bytes:
+              type: integer
+              description: UTF-8 bytes of the submitted HTML document.
+            final_bytes:
+              type: integer
+              description: Projected UTF-8 bytes after embedded images are replaced with CDN URLs.
+            image_count:
+              type: integer
+              description: Number of unique embedded images. Images already hosted for the business are reused on save.
     LandingPageDisplayValidationIssue:
       type: object
       additionalProperties: false
@@ -19759,6 +20575,152 @@ components:
           type: integer
       additionalProperties: false
       description: Paginated list payload for v3.
+    AnalyticsIngestEnvelope:
+      type: object
+      required:
+        - events
+      properties:
+        token:
+          type: string
+          description:
+            Signed ingest token from `analytics_ingest_token`. Required unless
+            sent in `X-Scalev-Ingest-Token`.
+        sent_at:
+          type: string
+          format: date-time
+          description: >
+            When the client sent the batch, from the same clock that stamped each
+            event's `occurred_at`. Scalev shifts every event in the batch by the
+            difference between its receive time and this value, rounded to whole
+            minutes. Without it, event times are used as sent.
+        privacy:
+          description: >
+            The page's current privacy context. Without a valid policy `token`
+            for the business, Scalev discards the batch and still returns `204`.
+          allOf:
+            - $ref: "#/components/schemas/VisitPrivacyContext"
+        events:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/AnalyticsIngestEvent"
+    AnalyticsIngestEvent:
+      type: object
+      description: An event that fails validation is dropped without affecting the rest of the batch.
+      required:
+        - event_id
+        - event_name
+        - occurred_at
+        - visitor_id
+        - session_id
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          description: Client-generated event ID. Reuse it when retrying the same event.
+        page_view_id:
+          type: string
+          format: uuid
+          description:
+            Page view this event belongs to. On a `page_view`, it must equal
+            `event_id` when sent. Without it, `event_id` is used.
+        event_name:
+          type: string
+          enum:
+            - page_view
+            - page_hidden
+        occurred_at:
+          type: string
+          format: date-time
+          description:
+            When the event happened, from the device clock. Corrected using
+            `sent_at`, then clamped to between seven days before and 60 seconds
+            after the server receive time.
+        visitor_id:
+          type: string
+          format: uuid
+        session_id:
+          type: string
+          format: uuid
+        consent_state:
+          type: string
+          enum:
+            - unknown
+            - granted
+            - denied
+            - not_required
+          default: unknown
+          description: Browser-reported state. Scalev stores its own decision derived from `privacy` instead.
+        render_mode:
+          type: string
+          enum:
+            - csr
+            - ssr
+            - static
+            - other
+          description: Unrecognized values are stored as `other`.
+        page_url:
+          type: string
+          description: >
+            Full page URL. Scalev stores the host and path. From the query
+            string it keeps only `utm_source`, `utm_medium`, `utm_campaign`,
+            `utm_content` and `utm_term`, as protected attribution tokens, and
+            uses `fbclid`, `ttclid` and `gclid` only to classify the ad click.
+            Every other query parameter is discarded.
+        referrer:
+          type: string
+          description: Full referrer URL. Only the host is stored.
+        device_type:
+          type: string
+          enum:
+            - desktop
+            - mobile
+            - tablet
+            - other
+          description: Unrecognized values are stored as `other`.
+        ad_click:
+          type: string
+          enum:
+            - meta
+            - tiktok
+            - google
+          description:
+            Ad network the browser remembers from an earlier page view. A click
+            ID in `page_url` takes precedence. Unrecognized values are ignored.
+        ad_click_evidence:
+          type: string
+          enum:
+            - param
+            - cookie
+        visible_ms:
+          type: integer
+          minimum: 0
+          maximum: 21600000
+          description: Visible time in milliseconds since this page view's previous report.
+        browser_family:
+          type: string
+          description: Accepted for compatibility; not stored.
+        widget_id:
+          type: string
+          description: Accepted for compatibility; not stored.
+        viewport_w:
+          type: integer
+          minimum: 0
+          maximum: 65535
+          description: Accepted for compatibility; not stored.
+        viewport_h:
+          type: integer
+          minimum: 0
+          maximum: 65535
+          description: Accepted for compatibility; not stored.
+        props:
+          type: object
+          additionalProperties: true
+          description:
+            Up to 20 entries, kept in key order. Scalev stores only allowlisted
+            `surface` and `origin` values and uses `entity_type` to label the
+            page owner carried by the token. Other properties are discarded.
     ApiErrorResponse:
       type: object
       properties:
@@ -20051,9 +21013,18 @@ components:
         logo_uri:
           type: string
           format: uri
+        scope:
+          type: string
+          description: Ignored. Registration grants no permissions; request
+            scopes during authorization.
         redirect_uris:
           type: array
           minItems: 1
+          description: HTTPS redirect URIs, or HTTP redirect URIs on
+            `localhost`, `127.0.0.1` or `::1` for native clients. URIs with
+            userinfo or a backslash, and URIs on `myscalev.com` or `scalev.app`
+            domains, cannot be used. An HTTP loopback URI registered without a
+            port matches any port during authorization.
           items:
             type: string
             format: uri
@@ -20189,8 +21160,9 @@ components:
         code_verifier:
           type: string
           description:
-            PKCE code verifier. Required for public clients and recommended for
-            all authorization-code exchanges.
+            PKCE code verifier, required for every authorization-code exchange.
+            Must be 43 to 128 unreserved characters and match the S256 code
+            challenge sent during authorization.
         refresh_token:
           type: string
           description: Refresh token, required for `refresh_token`.
@@ -20798,6 +21770,17 @@ components:
     CustomerCheckoutRequest:
       type: object
       properties:
+        visit_privacy:
+          description: >
+            Privacy context for this visit. Scalev saves it privately with the
+            order at creation and uses it for the order's later server-side
+            tracking events, including Purchase. Only an explicit refusal saved
+            here blocks a recipient; omitted context, a grant, or consent not
+            being required allows delivery. Later choices and settings changes
+            don't alter the saved decision. It is never returned in order
+            metadata.
+          allOf:
+            - $ref: "#/components/schemas/VisitPrivacyContext"
         metadata:
           $ref: '#/components/schemas/CheckoutTrackingMetadata'
         checkout_intent_token:
@@ -21136,6 +22119,7 @@ components:
           type: string
         name:
           type: string
+          description: The product's public name, or the product name when no public name is set (null).
         description:
           type: string
           nullable: true
@@ -21522,18 +22506,8 @@ components:
             $ref: "#/components/schemas/StorefrontLocation"
         is_paginated:
           type: boolean
-        has_next:
-          type: boolean
-        has_previous:
-          type: boolean
-        next_cursor:
-          type: string
-          nullable: true
-        previous_cursor:
-          type: string
-          nullable: true
-        page_size:
-          type: integer
+          enum:
+            - false
       additionalProperties: false
     StorefrontProvince:
       type: object
@@ -21797,6 +22771,17 @@ components:
         - customer_name
         - customer_email
       properties:
+        visit_privacy:
+          description: >
+            Privacy context for this visit. Scalev saves it privately with the
+            order at creation and uses it for the order's later server-side
+            tracking events, including Purchase. Only an explicit refusal saved
+            here blocks a recipient; omitted context, a grant, or consent not
+            being required allows delivery. Later choices and settings changes
+            don't alter the saved decision. It is never returned in order
+            metadata.
+          allOf:
+            - $ref: "#/components/schemas/VisitPrivacyContext"
         metadata:
           $ref: '#/components/schemas/CheckoutTrackingMetadata'
         checkout_intent_token:
@@ -21992,6 +22977,17 @@ components:
         `page_unique_id` or `store_unique_id` and uses the path page plus the
         authenticated page API key instead.
       properties:
+        visit_privacy:
+          description: >
+            Privacy context for this visit. Scalev saves it privately with the
+            order at creation and uses it for the order's later server-side
+            tracking events, including Purchase. Only an explicit refusal saved
+            here blocks a recipient; omitted context, a grant, or consent not
+            being required allows delivery. Later choices and settings changes
+            don't alter the saved decision. It is never returned in order
+            metadata.
+          allOf:
+            - $ref: "#/components/schemas/VisitPrivacyContext"
         checkout_intent_token:
           type: string
           description: Optional cit_ write capability from checkout-intent capture. A valid matching
@@ -22579,6 +23575,419 @@ components:
         - type: string
           nullable: true
         - type: number
+    CustomerPrivacyPolicy:
+      type: object
+      nullable: true
+      readOnly: true
+      additionalProperties: true
+      description: >
+        Read-only privacy configuration of the business that owns this order,
+        used by the hosted page's consent runtime. First-party page views
+        require `analytics_enabled` to be exactly true in addition to the
+        visitor's analytics permission. Marketing permissions are decided
+        separately.
+      properties:
+        analytics_enabled:
+          type: boolean
+          description: >
+            True only when the current owner has accepted the required Terms and
+            Privacy Policy versions. Treat a missing value as false.
+        analytics_legal_acceptance:
+          $ref: "#/components/schemas/CustomerPrivacyLegalAcceptance"
+        analytics_consent_countries:
+          $ref: "#/components/schemas/CustomerPrivacyCountryCodes"
+        marketing_consent_countries:
+          $ref: "#/components/schemas/CustomerPrivacyCountryCodes"
+        recipients:
+          type: array
+          description: Configured marketing recipient IDs, such as `meta:123` or `gtm:GTM-ABC`.
+          items:
+            type: string
+        policy_token:
+          type: string
+          description: Signed policy. Send it unchanged as `visit_privacy.token`.
+    CheckoutJourneyRequiredFields:
+      description: >
+        Buyer details the offer still needs. `customer_name` is always needed.
+        Digital items need `customer_email` when there is no phone. Physical
+        items need `customer_phone`, `address` and `location_id`, plus
+        `postal_code` when the store enables postal codes.
+      type: array
+      uniqueItems: true
+      items:
+        type: string
+        enum: [customer_name, customer_email, customer_phone, address, location_id, postal_code]
+    CheckoutJourneyOfferInput:
+      type: object
+      properties:
+        checkout_details:
+          type: object
+          description: >
+            Fills only fields listed in `required_fields`. Known values can't
+            be changed. Collected details belong to the new offer order and
+            never change the original order.
+          properties:
+            customer_name:
+              type: string
+            customer_email:
+              type: string
+            customer_phone:
+              type: string
+            address:
+              type: string
+            location_id:
+              oneOf:
+                - type: integer
+                - type: string
+            postal_code:
+              type: string
+        tracking_renderer:
+          type: string
+          enum: [vue, html]
+          description: Accept only. The offer page renderer, supplied by the runtime. Missing or other values use `vue`.
+        tracking_form_delivery:
+          type: string
+          enum: [server_v1]
+          description: >-
+            Accept only. Send when `current_offer.content.tracking_form_delivery`
+            is `server_v1`. The created order acknowledges it in
+            `payment_order.tracking_form_delivery`.
+    CheckoutJourneyOfferSummary:
+      type: object
+      required: [required_fields, offer_products]
+      description: >
+        When `required_fields` isn't empty, only `required_fields` and
+        `offer_products` are returned. Otherwise `required_fields` is empty and
+        every total is present.
+      properties:
+        required_fields:
+          $ref: "#/components/schemas/CheckoutJourneyRequiredFields"
+        offer_products:
+          $ref: "#/components/schemas/CheckoutJourneyProducts"
+        product_price:
+          $ref: "#/components/schemas/StorefrontMoneyValue"
+        shipping_cost:
+          $ref: "#/components/schemas/StorefrontMoneyValue"
+        other_income:
+          $ref: "#/components/schemas/StorefrontMoneyValue"
+        other_income_name:
+          type: string
+          nullable: true
+        service_fee:
+          $ref: "#/components/schemas/StorefrontMoneyValue"
+        gross_revenue:
+          $ref: "#/components/schemas/StorefrontMoneyValue"
+      additionalProperties: false
+    CheckoutJourneyDestination:
+      description: >
+        Resume link for the order's checkout journey. Null when the order has
+        no journey, isn't an electronic payment, or the journey is complete, so
+        order-detail links don't re-enter a finished journey.
+      type: object
+      nullable: true
+      required:
+        - id
+        - url
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+          description: Private resume URL on the original checkout domain. Its fragment is the journey credential; don't log or share it.
+      additionalProperties: false
+    CheckoutJourneyOffer:
+      type: object
+      nullable: true
+      required:
+        - id
+        - kind
+        - slot
+        - name
+        - content
+        - items
+        - timer_seconds
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [upsell, downsell]
+        slot:
+          type: integer
+          enum: [1, 2]
+        name:
+          type: string
+        content:
+          type: object
+          additionalProperties: true
+          description: >
+            Offer page content from the flow snapshot, including `render_mode`
+            (`builder` or `html_mode`). When the flow has tracking settings, it
+            also carries the offer page's tracking configuration and
+            `tracking_form_delivery: server_v1`.
+        items:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required:
+              - type
+              - unique_id
+              - quantity
+            properties:
+              type:
+                type: string
+                enum: [variant, bundle]
+              unique_id:
+                type: string
+              offer_price:
+                type: integer
+                nullable: true
+                minimum: 0
+                maximum: 999999999999
+                description: >
+                  Offer unit price for a variant, saved in the journey. The
+                  buyer pays the lower of this and the current catalogue price.
+                  Bundles don't use it. Requests can't set it.
+              quantity:
+                type: integer
+                minimum: 1
+                maximum: 999
+        timer_seconds:
+          type: integer
+          minimum: 1
+          maximum: 2592000
+    CheckoutJourneyProducts:
+      type: object
+      description: >
+        Current items of the offer with resolved prices. Journey state and both
+        summary shapes return fresh values; use the latest. Prices are checked
+        again on accept, and an invoice already created keeps its amount.
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - name
+              - description
+              - rich_description
+              - quantity
+              - price
+              - physical
+            properties:
+              name:
+                type: string
+              description:
+                type: string
+                description: Current catalogue description. A variant with its own description uses it; otherwise its product's. Bundles use the bundle's. Empty string when unset.
+              rich_description:
+                type: string
+                description: Rich description from the same variant, product or bundle as `description`. Empty string when unset. Sanitize before rendering it as HTML.
+              quantity:
+                type: integer
+              price:
+                allOf:
+                  - $ref: "#/components/schemas/StorefrontMoneyValue"
+                description: Line total. For a variant, the lower of the current catalogue price and the journey's offer price, times quantity. Bundles keep their price-option price.
+              original_price:
+                allOf:
+                  - $ref: "#/components/schemas/StorefrontMoneyValue"
+                description: Variants only. Current catalogue line total before the offer price.
+              physical:
+                type: boolean
+        requires_shipping:
+          type: boolean
+        error:
+          type: string
+          nullable: true
+          description: Why the items can't be resolved, for example items not owned by the business. `items` is empty when set.
+    CheckoutJourneyAccess:
+      type: object
+      required:
+        - name
+        - link
+        - password
+      properties:
+        name:
+          type: string
+        link:
+          type: string
+        password:
+          type: string
+          description: May be empty.
+      additionalProperties: false
+      description: Digital file, course or subscription access for a successful order. Returned only during the first hour after the order is confirmed.
+    CheckoutJourneyNextDestination:
+      type: object
+      description: Where the route leads after skipping disabled, unavailable and already used offers.
+      required: [id, kind, name]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: Offer ID, or `thank_you` when no offer remains.
+        kind:
+          type: string
+          enum: [upsell, downsell, thank_you]
+        name:
+          type: string
+    CheckoutJourney:
+      type: object
+      description: >
+        One buyer's offers after a paid checkout, using the flow published at
+        that checkout. Journeys start only for orders paid through an
+        electronic payment method. `orders` lists successful orders from this
+        journey in purchase order; failed, canceled and unpaid offer orders are
+        left out. An offer order paid later appears on the next read.
+      required:
+        - id
+        - status
+        - completion_reason
+        - current_offer
+        - destinations
+        - offer_products
+        - opened_at
+        - expires_at
+        - server_time
+        - payment_order
+        - redirect_url
+        - orders
+        - store
+        - customer
+        - destination
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [waiting_payment, offering, payment, complete]
+          description: >
+            `waiting_payment`: the original order isn't paid yet. `offering`:
+            `current_offer` is open for a decision. `payment`: the current
+            offer's invoice is waiting for payment. `complete`: show Thank You.
+        completion_reason:
+          type: string
+          nullable: true
+          enum: [offer_expired, null]
+          description: >
+            `offer_expired` when an offer deadline ended the journey; it
+            persists on later reads. Null otherwise. Both cases show the normal
+            Thank You page.
+        current_offer:
+          $ref: "#/components/schemas/CheckoutJourneyOffer"
+        destinations:
+          type: object
+          nullable: true
+          description: Where accepting (after confirmed payment) and declining the current offer lead. Null without a current offer.
+          required: [accept, decline]
+          additionalProperties: false
+          properties:
+            accept:
+              $ref: "#/components/schemas/CheckoutJourneyNextDestination"
+            decline:
+              $ref: "#/components/schemas/CheckoutJourneyNextDestination"
+        offer_products:
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/CheckoutJourneyProducts"
+          nullable: true
+          description: Items of the current offer. Null without a current offer.
+        opened_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the buyer first opened the current offer.
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: >
+            Deadline of the current offer, set when it became available.
+            Opening, resuming or reloading doesn't change it.
+        server_time:
+          type: string
+          format: date-time
+          description: Server clock, for computing a countdown to `expires_at`.
+        payment_order:
+          type: object
+          allOf:
+            - $ref: "#/components/schemas/StorefrontPublicOrder"
+          nullable: true
+          description: The order waiting for payment, either the original order (`waiting_payment`) or the current offer's order (`payment`).
+        redirect_url:
+          type: string
+          format: uri
+          nullable: true
+          description: >
+            Payment page for `payment_order`: its PayLink URL when it uses
+            PayLink, otherwise the hosted payment-instructions page. Offer
+            orders reuse the original order's payment mode, so an original
+            PayLink order gets a new PayLink for each offer. Opening it doesn't
+            confirm payment.
+        orders:
+          type: array
+          items:
+            type: object
+            required:
+              - order
+              - access
+            additionalProperties: false
+            properties:
+              order:
+                $ref: "#/components/schemas/StorefrontPublicOrder"
+              access:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CheckoutJourneyAccess"
+        store:
+          type: object
+          properties:
+            unique_id:
+              type: string
+            name:
+              type: string
+            logo:
+              type: string
+              nullable: true
+            contact_email:
+              type: string
+              nullable: true
+            payment_methods:
+              type: array
+              items:
+                type: string
+        customer:
+          type: object
+          description: Original order's customer.
+          properties:
+            name:
+              type: string
+              nullable: true
+            email:
+              type: string
+              nullable: true
+            phone:
+              type: string
+              nullable: true
+        destination:
+          type: object
+          description: Original order's destination.
+          properties:
+            address:
+              type: string
+              nullable: true
+            location_id:
+              type: integer
+              nullable: true
+            postal_code:
+              type: string
+              nullable: true
+      additionalProperties: false
     StorefrontPublicOrder:
       type: object
       required:
@@ -22596,6 +24005,15 @@ components:
         - pg_payment_info
         - orderlines
       properties:
+        customer_privacy:
+          $ref: "#/components/schemas/CustomerPrivacyPolicy"
+        analytics_ingest_token:
+          type: string
+          nullable: true
+          readOnly: true
+          description:
+            Signed token for `POST /v3/public/e`. Null unless the order owner has
+            accepted the required Terms and Privacy Policy versions.
         tracking_form_delivery:
           type: string
           enum: [server_v1]
@@ -22619,6 +24037,12 @@ components:
           description: Eligible Google browser conversions using the immutable server transaction ID and value. Empty before the configured purchase trigger.
           items:
             $ref: "#/components/schemas/GoogleAdsBrowserPurchase"
+        capi_purchase_value:
+          type: string
+          format: decimal
+          nullable: true
+          readOnly: true
+          description: Order value that Meta, TikTok and Kwai Purchase events report, per the store's `capi_purchase_value_type`.
         id:
           $ref: "#/components/schemas/OrderPrimaryKey"
         business:
@@ -22862,6 +24286,8 @@ components:
           type: string
           format: date-time
           nullable: true
+        checkout_journey:
+          $ref: "#/components/schemas/CheckoutJourneyDestination"
         store_custom_domain:
           type: object
           nullable: true
@@ -23756,6 +25182,56 @@ components:
         shipping_cost:
           $ref: "#/components/schemas/StorefrontMoneyValue"
       additionalProperties: true
+    VisitPrivacyContext:
+      type: object
+      nullable: true
+      additionalProperties: true
+      description: >
+        Privacy context from the page's `customer_privacy` and the visitor's
+        current local choices. The hosted runtime attaches it automatically.
+        Scalev decides from the policy captured in `token` and the visitor's
+        country; it does not compare the policy's age or revision with current
+        settings or wait for a receipt.
+      properties:
+        token:
+          type: string
+          description: The `policy_token` from the page's `customer_privacy`, sent unchanged.
+        receipt:
+          type: string
+          nullable: true
+          description: Signed record of the visitor's saved choices, if any. Local choices take precedence.
+        subject_id:
+          type: string
+          format: uuid
+        local_choices:
+          type: object
+          description: >
+            The visitor's current category choices. For a direct event where the
+            visitor's country requires consent for a category, `granted` allows
+            it, any other value blocks it, and without a value a grant in
+            `receipt` applies. Where consent isn't required, the category is
+            allowed and older refusals don't apply. For selective marketing
+            consent, send `marketing: denied` and grant each selected recipient
+            in `local_recipient_choices`.
+          properties:
+            analytics:
+              type: string
+              enum: [granted, denied, not_required]
+            marketing:
+              type: string
+              enum: [granted, denied, not_required]
+        local_recipient_choices:
+          type: object
+          maxProperties: 100
+          description: >
+            The visitor's current choices for individual recipients, keyed by
+            recipient ID such as `meta:123` or `gtm:GTM-ABC`. Where marketing
+            consent is required, a recipient choice overrides the category
+            choice; elsewhere it has no effect. With more than 100 entries, all
+            are ignored.
+          additionalProperties:
+            type: string
+            enum: [granted, denied]
     StorefrontAnalyticsVariantItem:
       type: object
       required:
@@ -23857,6 +25333,15 @@ components:
         - user_data
         - events
       properties:
+        visit_privacy:
+          description: >
+            Privacy context for this visit, used only for this request. Without
+            a valid policy `token` for the business, Scalev still returns `204`
+            but doesn't deliver the event. Where the visitor's country requires
+            marketing consent, the event goes only to recipients the visitor
+            allowed; elsewhere it goes to the configured recipients.
+          allOf:
+            - $ref: "#/components/schemas/VisitPrivacyContext"
         tracking_context:
           type: string
           description: Configured page, storefront, or widget interaction context. When present, the server validates the selected event and asset against the stored configuration.
@@ -23950,6 +25435,15 @@ components:
         - user
         - events
       properties:
+        visit_privacy:
+          description: >
+            Privacy context for this visit, used only for this request. Without
+            a valid policy `token` for the business, Scalev still returns `204`
+            but doesn't deliver the event. Where the visitor's country requires
+            marketing consent, the event goes only to recipients the visitor
+            allowed; elsewhere it goes to the configured recipients.
+          allOf:
+            - $ref: "#/components/schemas/VisitPrivacyContext"
         tracking_context:
           type: string
           description: Configured page, storefront, or widget interaction context. When present, the server validates the selected event and asset against the stored configuration.
@@ -24041,6 +25535,15 @@ components:
         - click_id
         - events
       properties:
+        visit_privacy:
+          description: >
+            Privacy context for this visit, used only for this request. Without
+            a valid policy `token` for the business, Scalev still returns `204`
+            but doesn't deliver the event. Where the visitor's country requires
+            marketing consent, the event goes only to recipients the visitor
+            allowed; elsewhere it goes to the configured recipients.
+          allOf:
+            - $ref: "#/components/schemas/VisitPrivacyContext"
         tracking_context:
           type: string
           description: Configured page, storefront, or widget interaction context. When present, the server validates the selected event and asset against the stored configuration.
@@ -24973,25 +26476,16 @@ components:
       properties:
         data:
           type: array
+          maxItems: 25
           items:
             $ref: "#/components/schemas/Location"
         is_paginated:
           type: boolean
           enum:
-            - true
-          example: true
-        has_next:
-          default: false
+            - false
           example: false
-          nullable: false
-          type: boolean
-        page_size:
-          default: 25
-          example: 25
-          nullable: false
-          type: integer
-      additionalProperties: true
-      description: Paginated list payload for v3.
+      additionalProperties: false
+      description: Unpaginated location search results for v3.
     ShippingCostRequest:
       description: Schema for requesting shipping cost
       properties:
@@ -25024,6 +26518,7 @@ components:
               - first
               - star
               - idl
+              - spx
             example: jne
             title: CourierCode
             type: string
@@ -25173,6 +26668,20 @@ components:
         store_id:
           description: ID of the store
           type: integer
+        variants:
+          description: Optional list of product variants in the parcel. When any variant belongs to a product marked as dangerous goods, Mengantar courier services that cannot carry dangerous goods are omitted. Omit this to skip dangerous-goods filtering.
+          items:
+            properties:
+              qty:
+                description: Accepted so the warehouse search `variants` array can be reused; ignored by this endpoint.
+                type: integer
+              variant_id:
+                description: ID of the product variant
+                type: integer
+            required:
+              - variant_id
+            type: object
+          type: array
         warehouse_id:
           description: ID of the warehouse
           type: integer
@@ -29140,6 +30649,9 @@ components:
         is_affiliate_pro_enabled:
           description: Indicates if the product is enabled for affiliate pro program
           type: boolean
+        is_dangerous_goods:
+          description: Whether the product is marked as dangerous goods. Only physical products can be dangerous goods.
+          type: boolean
         is_inventory:
           description: Indicates if the product is tracked in inventory
           type: boolean
@@ -29511,6 +31023,9 @@ components:
         description:
           description: Description
           type: string
+        is_dangerous_goods:
+          description: Whether the product contains dangerous goods. Defaults to false. Stored as false unless `item_type` is `physical`.
+          type: boolean
         is_inventory:
           description: Is Inventory
           type: boolean
@@ -29881,6 +31396,9 @@ components:
               type: string
           title: BusinessSimple
           type: object
+        is_dangerous_goods:
+          description: Whether the product is marked as dangerous goods. Only physical products can be dangerous goods.
+          type: boolean
         is_inventory:
           description: Is Inventory
           type: boolean
@@ -30398,6 +31916,9 @@ components:
         description:
           description: Description
           type: string
+        is_dangerous_goods:
+          description: Whether the product contains dangerous goods. The update fails if a non-physical product would remain marked as dangerous goods.
+          type: boolean
         is_inventory:
           description: Is Inventory
           type: boolean
@@ -31639,6 +33160,9 @@ components:
             id:
               description: Product ID
               type: integer
+            is_dangerous_goods:
+              description: Whether the product is marked as dangerous goods. Only physical products can be dangerous goods.
+              type: boolean
             is_inventory:
               description: Is Inventory
               type: boolean
@@ -32321,6 +33845,9 @@ components:
                       id:
                         description: Product ID
                         type: integer
+                      is_dangerous_goods:
+                        description: Whether the product is marked as dangerous goods. Only physical products can be dangerous goods.
+                        type: boolean
                       is_inventory:
                         description: Is Inventory
                         type: boolean
@@ -35665,8 +37192,9 @@ components:
           example: Payment link · 2026-09-20 01:30:00 UTC · f0a1d84e
     CustomerPrivacyLegalAcceptance:
       type: object
-      description: Read-only compatibility metadata about the current owner. It is not an event-ingestion
-        authorization requirement.
+      description: Read-only Terms and Privacy Policy acceptance of the business's current owner, from
+        which `analytics_enabled` is derived. Acceptance fields are omitted when the current owner is
+        unavailable. This is separate from the visitor's privacy choices.
       required:
         - required_version
       properties:
@@ -35982,8 +37510,10 @@ components:
           readOnly: true
         analytics_enabled:
           type: boolean
-          description: Read-only legacy owner-acceptance metadata; not a writable analytics switch and not a
-            prerequisite for event ingestion.
+          description: True only when the current owner has accepted Terms and Privacy Policy versions dated
+            on or after `analytics_legal_acceptance.required_version`, each with a recorded acceptance time.
+            While false, hosted pages don't collect first-party page views; marketing permissions,
+            checkout and payment are unaffected. Read-only; not a writable switch.
           readOnly: true
         analytics_legal_acceptance:
           $ref: "#/components/schemas/CustomerPrivacyLegalAcceptance"
