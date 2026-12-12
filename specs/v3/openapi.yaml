@@ -1353,6 +1353,200 @@ paths:
             schema:
               type: object
               properties: {}
+  /v3/hosted-apps/{id}/environments/{env}/schedules:
+    get:
+      tags:
+        - Apps
+      operationId: listHostedSchedules
+      summary: List scheduled jobs
+      description: >-
+        Read code-managed jobs, pause state, next run and projected hosting usage for one environment.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: env
+          in: path
+          required: true
+          schema: { type: string, enum: [preview, production] }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedScheduleList"
+        "400":
+          description: Invalid schedule parameters
+        "403":
+          description: Missing access or eligibility
+        "404":
+          description: Project or schedule unavailable
+        "409":
+          description: Already running or idempotency key reused for another schedule
+        "503":
+          description: Scheduler unavailable
+  /v3/hosted-apps/{id}/environments/{env}/schedules/{name}:
+    patch:
+      tags:
+        - Apps
+      operationId: updateHostedSchedule
+      summary: Pause or resume a scheduled job
+      description: >-
+        Changes runtime state only. Pausing is available after a plan downgrade. Resuming requires Apps eligibility and starts at the next occurrence.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:deploy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: env
+          in: path
+          required: true
+          schema: { type: string, enum: [preview, production] }
+        - name: name
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,63}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paused]
+              properties:
+                paused: { type: boolean }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedSchedule"
+        "400":
+          description: Invalid schedule parameters
+        "403":
+          description: Missing access or eligibility
+        "404":
+          description: Project or schedule unavailable
+        "409":
+          description: Already running or idempotency key reused for another schedule
+        "503":
+          description: Scheduler unavailable
+  /v3/hosted-apps/{id}/environments/{env}/schedules/{name}/runs:
+    get:
+      tags:
+        - Apps
+      operationId: listHostedScheduleRuns
+      summary: Read scheduled job history
+      description: >-
+        Newest first. Seven days of sanitized automatic and manual executions, including removed jobs. Use only one cursor at a time. Detailed output requires hosted_app:logs:read.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: env
+          in: path
+          required: true
+          schema: { type: string, enum: [preview, production] }
+        - name: name
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,63}$' }
+        - name: page_size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+        - name: next_cursor
+          in: query
+          schema: { type: string }
+        - name: previous_cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedScheduleHistory"
+        "400":
+          description: Invalid schedule parameters
+        "403":
+          description: Missing access or eligibility
+        "404":
+          description: Project or schedule unavailable
+        "409":
+          description: Already running or idempotency key reused for another schedule
+        "503":
+          description: Scheduler unavailable
+    post:
+      tags:
+        - Apps
+      operationId: runHostedSchedule
+      summary: Run a scheduled job now
+      description: >-
+        Run once, including while paused. Requires an eligible plan. Each dispatch consumes four shared hosting requests even on failure. Reuse the same key to recover a result within seven days. Never retry uncertain external side effects blindly.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - hosted_app:deploy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: *a2
+        - name: env
+          in: path
+          required: true
+          schema: { type: string, enum: [preview, production] }
+        - name: name
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_-]{0,63}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idempotency_key]
+              properties:
+                idempotency_key: { type: string, minLength: 1, maxLength: 128, description: "Unique nonblank key of at most 128 UTF-8 bytes per project environment" }
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedScheduleRun"
+        "400":
+          description: Invalid schedule parameters
+        "403":
+          description: Missing access or eligibility
+        "404":
+          description: Project or schedule unavailable
+        "409":
+          description: Already running or idempotency key reused for another schedule
+        "503":
+          description: Scheduler unavailable
   /v3/hosted-apps/{id}/environments/{env}/health:
     get:
       tags:
@@ -17098,6 +17292,63 @@ components:
           type: boolean
           default: false
           description: When true, every new commit on the default branch deploys Preview automatically. Production never changes automatically.
+    HostedScheduleList:
+      type: object
+      required: [data, is_paginated]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/HostedSchedule" }
+        is_paginated: { type: boolean, enum: [false] }
+    HostedSchedule:
+      type: object
+      required: [name, handler, cron, timezone, environments, paused, blocked, next_run_at, estimated_requests_30d, last_run]
+      properties:
+        name: { type: string }
+        handler: { type: string }
+        cron: { type: string, example: "*/15 * * * *" }
+        timezone: { type: string, example: Asia/Jakarta }
+        environments:
+          type: array
+          items: { type: string, enum: [preview, production] }
+        paused: { type: boolean }
+        blocked: { type: boolean }
+        next_run_at: { type: string, format: date-time, nullable: true }
+        estimated_requests_30d: { type: integer, description: "Projected hosting requests over 30 days when active in this environment" }
+        last_run:
+          oneOf:
+            - { $ref: "#/components/schemas/HostedScheduleRun" }
+            - { type: object, nullable: true, enum: [null] }
+    HostedScheduleHistory:
+      type: object
+      required: [data, is_paginated, page_size, has_previous, has_next, next_cursor, previous_cursor]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/HostedScheduleRun" }
+        is_paginated: { type: boolean, enum: [true] }
+        page_size: { type: integer }
+        has_previous: { type: boolean }
+        has_next: { type: boolean }
+        next_cursor: { type: string, nullable: true }
+        previous_cursor: { type: string, nullable: true }
+    HostedScheduleRun:
+      type: object
+      required: [id, name, environment, trigger, scheduled_at, started_at, status, hosting_requests, revision]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        environment: { type: string, enum: [preview, production] }
+        trigger: { type: string, enum: [manual, scheduled] }
+        status: { type: string, enum: [running, skipped, failed, timed_out, uncertain, succeeded] }
+        scheduled_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        duration_ms: { type: integer }
+        reason: { type: string }
+        request_id: { type: string }
+        hosting_requests: { type: integer, enum: [0, 4] }
+        revision: { type: string }
     HostedHealth:
       type: object
       properties:
