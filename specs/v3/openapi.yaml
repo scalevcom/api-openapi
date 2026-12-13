@@ -21223,7 +21223,7 @@ components:
         authorization_endpoint:
           type: string
           format: uri
-          example: https://app.scalev.com/oauth/authorize
+          example: https://auth.scalev.com/oauth/authorize
         token_endpoint:
           type: string
           format: uri
