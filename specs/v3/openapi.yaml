@@ -36,7 +36,7 @@ servers:
 security: []
 tags:
   - name: Transactional Email
-    description: Developer email and business-wide Mailev sender identities.
+    description: Transactional email and shared Mailev sender identities require Apps to be enabled for your business.
     externalDocs:
       url: https://docs.scalev.dev/docs/send-transactional-email
       description: Send, simulate and track transactional email.
@@ -161,7 +161,7 @@ paths:
       tags: [Transactional Email]
       operationId: sendEmail
       summary: Send or schedule a transactional email
-      description: Supply a stable Idempotency-Key for retries. Each recipient uses one SES credit or 4 Volt unless exempt. Test addresses are free.
+      description: Your business must have Apps enabled. You can send without a project ID. Supply a stable Idempotency-Key for retries. Each recipient uses one SES credit or 4 Volt unless exempt. Test addresses are free.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -180,7 +180,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EmailAcceptance' }
         "400": { description: Invalid parameters or unverified sender }
-        "403": { description: Access denied }
+        "403": { description: Apps is disabled for this business or the caller lacks permission }
         "404": { description: Resource unavailable }
         "402": { description: Insufficient credit balance }
         "409": { description: Key reused with different content }
@@ -212,7 +212,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EmailPage' }
         "400": { description: Invalid parameters or unverified sender }
-        "403": { description: Access denied }
+        "403": { description: Apps is disabled for this business or the caller lacks permission }
         "404": { description: Resource unavailable }
         "429": { description: Rate limit or daily allowance reached }
   /v3/emails/batch:
@@ -220,7 +220,7 @@ paths:
       tags: [Transactional Email]
       operationId: sendEmailBatch
       summary: Submit up to 100 emails atomically
-      description: Supply a stable Idempotency-Key for retries. Each recipient uses one SES credit or 4 Volt unless exempt. Test addresses are free.
+      description: Your business must have Apps enabled. You can send without a project ID. Supply a stable Idempotency-Key for retries. Each recipient uses one SES credit or 4 Volt unless exempt. Test addresses are free.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -239,7 +239,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EmailBatchAcceptance' }
         "400": { description: Invalid parameters or unverified sender }
-        "403": { description: Access denied }
+        "403": { description: Apps is disabled for this business or the caller lacks permission }
         "404": { description: Resource unavailable }
         "402": { description: Insufficient credit balance }
         "409": { description: Key reused with different content }
@@ -263,7 +263,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TransactionalEmail' }
         "400": { description: Invalid parameters or unverified sender }
-        "403": { description: Access denied }
+        "403": { description: Apps is disabled for this business or the caller lacks permission }
         "404": { description: Resource unavailable }
         "429": { description: Rate limit or daily allowance reached }
   /v3/emails/{id}/cancel:
@@ -282,7 +282,7 @@ paths:
         "204":
           description: Cancelled
         "400": { description: Invalid parameters or unverified sender }
-        "403": { description: Access denied }
+        "403": { description: Apps is disabled for this business or the caller lacks permission }
         "404": { description: Resource unavailable }
         "409": { description: Email is no longer scheduled }
         "429": { description: Rate limit or daily allowance reached }
@@ -313,7 +313,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EmailEventPage' }
         "400": { description: Invalid parameters or unverified sender }
-        "403": { description: Access denied }
+        "403": { description: Apps is disabled for this business or the caller lacks permission }
         "404": { description: Resource unavailable }
         "429": { description: Rate limit or daily allowance reached }
   /v3/email-identities:
@@ -337,7 +337,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EmailIdentityPage' }
         "400": { description: Invalid parameters or unverified sender }
-        "403": { description: Access denied }
+        "403": { description: Apps is disabled for this business or the caller lacks permission }
         "404": { description: Resource unavailable }
         "429": { description: Rate limit or daily allowance reached }
     post:
@@ -361,7 +361,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EmailIdentity' }
         "400": { description: Invalid parameters or unverified sender }
-        "403": { description: Access denied }
+        "403": { description: Apps is disabled for this business or the caller lacks permission }
         "404": { description: Resource unavailable }
         "429": { description: Rate limit or daily allowance reached }
   /v3/email-identities/{id}:
@@ -383,7 +383,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EmailIdentity' }
         "400": { description: Invalid parameters or unverified sender }
-        "403": { description: Access denied }
+        "403": { description: Apps is disabled for this business or the caller lacks permission }
         "404": { description: Resource unavailable }
         "429": { description: Rate limit or daily allowance reached }
   /v3/email-identities/{id}/verify:
@@ -405,7 +405,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/EmailIdentity' }
         "400": { description: Invalid parameters or unverified sender }
-        "403": { description: Access denied }
+        "403": { description: Apps is disabled for this business or the caller lacks permission }
         "404": { description: Resource unavailable }
         "429": { description: Rate limit or daily allowance reached }
   /v3/hosted-apps:
