@@ -39,13 +39,13 @@ tags:
     description: Projects, deployments, releases, monitoring and server-side secrets for hosted Preview and Production.
     externalDocs:
       description: Deploy and manage an app
-      url: https://docs.scalev.dev/docs/deploy-a-hosted-app
+      url: https://dev.scalev.com/docs/deploy-a-hosted-app
   - name: Checkout Intents
     description: Checkout capture, recovery prefill and authenticated merchant access to
       contactable checkout intents.
     externalDocs:
       description: Capture and recover unfinished checkouts.
-      url: https://docs.scalev.dev/docs/checkout-intents
+      url: https://dev.scalev.com/docs/checkout-intents
   - name: Checkout Journeys
     description: Buyer-side upsell and downsell offers that follow a paid checkout. Each
       journey is private and authorized by its own bearer credential.
@@ -55,7 +55,7 @@ tags:
       Scalev plan.
     externalDocs:
       description: How subscriptions work.
-      url: https://docs.scalev.dev/docs/subscriptions-overview
+      url: https://dev.scalev.com/docs/subscriptions-overview
   - name: Orders
     description: Authenticated business order management endpoints.
   - name: Storefront
@@ -84,19 +84,19 @@ tags:
       focus on HTML Mode pages.
     externalDocs:
       description: Read the Landing Pages API guide before creating or publishing HTML Mode pages.
-      url: https://docs.scalev.dev/docs/landing-pages-api
+      url: https://dev.scalev.com/docs/landing-pages-api
   - name: Web Analytics
     description: Business-scoped traffic, attribution, audience, engagement, journey and linked-order
       reporting. All reporting and scope selectors require web_analytics:read and share a
       600-request/hour machine-credential limit.
     externalDocs:
       description: Read the Web Analytics guide.
-      url: https://docs.scalev.dev/docs/web-analytics
+      url: https://dev.scalev.com/docs/web-analytics
   - name: Customer Privacy
     description: Business-wide country-based consent configuration and optimistic revision updates.
     externalDocs:
       description: Configure consent requirements by country.
-      url: https://docs.scalev.dev/docs/customer-privacy-settings
+      url: https://dev.scalev.com/docs/customer-privacy-settings
   - name: Analytics Setup
     description:
       Authenticated business analytics provider catalogs and pixel/container
@@ -12734,7 +12734,7 @@ paths:
         block checkout.
       externalDocs:
         description: Capture and recover unfinished checkouts.
-        url: https://docs.scalev.dev/docs/checkout-intents
+        url: https://dev.scalev.com/docs/checkout-intents
       requestBody:
         required: true
         content:
@@ -12869,7 +12869,7 @@ paths:
         client session. Capture failures must not block checkout.
       externalDocs:
         description: Capture and recover unfinished checkouts.
-        url: https://docs.scalev.dev/docs/checkout-intents
+        url: https://dev.scalev.com/docs/checkout-intents
       requestBody:
         required: true
         content:
@@ -13045,7 +13045,7 @@ paths:
         again. Uses cursor pagination ordered by the selected timestamp and intent ID.
       externalDocs:
         description: Capture and recover unfinished checkouts.
-        url: https://docs.scalev.dev/docs/checkout-intents
+        url: https://dev.scalev.com/docs/checkout-intents
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -13181,7 +13181,7 @@ paths:
         capabilities; protect them as customer data.
       externalDocs:
         description: Capture and recover unfinished checkouts.
-        url: https://docs.scalev.dev/docs/checkout-intents
+        url: https://dev.scalev.com/docs/checkout-intents
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -13236,7 +13236,7 @@ paths:
         rules apply.
       externalDocs:
         description: Capture and recover unfinished checkouts.
-        url: https://docs.scalev.dev/docs/checkout-intents
+        url: https://dev.scalev.com/docs/checkout-intents
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -14232,7 +14232,7 @@ paths:
         pagination ordered by subscription ID.
       externalDocs:
         description: How subscriptions work.
-        url: https://docs.scalev.dev/docs/subscriptions-overview
+        url: https://dev.scalev.com/docs/subscriptions-overview
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -14330,7 +14330,7 @@ paths:
         when you need the current state rather than the state at the time of the event.
       externalDocs:
         description: How subscriptions work.
-        url: https://docs.scalev.dev/docs/subscriptions-overview
+        url: https://dev.scalev.com/docs/subscriptions-overview
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -14386,7 +14386,7 @@ paths:
         time. Takes no request body.
       externalDocs:
         description: How subscriptions work.
-        url: https://docs.scalev.dev/docs/subscriptions-overview
+        url: https://dev.scalev.com/docs/subscriptions-overview
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -14449,7 +14449,7 @@ paths:
         customer has to subscribe again. Takes no request body.
       externalDocs:
         description: How subscriptions work.
-        url: https://docs.scalev.dev/docs/subscriptions-overview
+        url: https://dev.scalev.com/docs/subscriptions-overview
       security:
         - bearerAuth: []
         - apiKeyAuth: []
