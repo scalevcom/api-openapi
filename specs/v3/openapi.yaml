@@ -546,42 +546,6 @@ paths:
                 auto_preview:
                   type: boolean
                   description: Deploy Preview automatically for each new commit on the default branch. Requires both `hosted_app:update` and `hosted_app:deploy`.
-    delete:
-      tags:
-        - Apps
-      operationId: archiveHostedApp
-      summary: Archive an unpublished Apps project
-      description: |
-        Schedules removal of the serving Preview and archives the project. Unpublish Production first.
-
-        After unpublishing, archive the chosen project using a restricted API key in SCALEV_API_KEY.
-
-        ```sh
-        curl --fail-with-body -X DELETE -H "Authorization: Bearer $SCALEV_API_KEY" "https://api.scalev.com/v3/hosted-apps/$PROJECT_ID"
-        ```
-      security:
-        - bearerAuth: []
-        - apiKeyAuth: []
-        - scalevOAuth:
-            - hosted_app:delete
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: *a2
-      responses:
-        "202":
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/HostedDeployment"
-        "400":
-          description: Invalid parameters
-        "403":
-          description: Owner access, Apps pilot or required scope missing
-        "404":
-          description: Project or deployment unavailable
     get:
       tags:
         - Apps
@@ -14893,7 +14857,6 @@ components:
             hosted_app:list: List projects.
             hosted_app:create: Create Apps projects.
             hosted_app:update: Rename projects, issue Git credentials and upload Preview files.
-            hosted_app:delete: Archive projects.
             hosted_app:read: View Apps projects, Git remotes, deployments, metrics and health.
             hosted_app:deploy: Deploy and publish Apps, and copy files to Production.
             hosted_app:logs:read: View Apps request details and console output.
