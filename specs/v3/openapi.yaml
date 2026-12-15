@@ -18545,7 +18545,11 @@ components:
           $ref: "#/components/schemas/CurrentBusinessUserRole"
         metadata:
           type: object
-          additionalProperties: true
+          additionalProperties: false
+          properties:
+            dashboard_menu_preferences:
+              type: object
+              additionalProperties: true
     BusinessUserCollectionResponseBody:
       type: object
       additionalProperties: false
@@ -20375,19 +20379,22 @@ components:
       additionalProperties: false
     BusinessStoreUser:
       type: object
-      additionalProperties: true
+      description: Pending invitations omit account ID and avatar and use the invited address for the display name.
+      additionalProperties: false
       properties:
         id:
           type: integer
         fullname:
           type: string
+          nullable: true
         email:
+          description: Address supplied for this invitation. Null when the original address is unavailable.
           type: string
           format: email
-        phone:
-          type: string
+          nullable: true
         avatar:
           type: string
+          nullable: true
     BusinessStoreRole:
       type: object
       additionalProperties: true
@@ -20398,7 +20405,7 @@ components:
           type: string
     BusinessStoreBusinessUser:
       type: object
-      additionalProperties: true
+      additionalProperties: false
       properties:
         id:
           type: integer
@@ -20406,8 +20413,12 @@ components:
           $ref: "#/components/schemas/BusinessStoreUser"
         role:
           $ref: "#/components/schemas/BusinessStoreRole"
+        is_owner:
+          type: boolean
         business_phone:
+          description: Business contact number. Omitted for pending invitations.
           type: string
+          nullable: true
     BusinessStoreSalesPerson:
       type: object
       additionalProperties: false
@@ -27753,9 +27764,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         dropshipper_name:
@@ -27895,9 +27903,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         payment_account_number:
@@ -28731,9 +28736,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         cogs:
@@ -29006,9 +29008,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         handler:
@@ -29030,9 +29029,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         payment_account_number:
@@ -31393,9 +31389,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         custom_domains:
@@ -31497,9 +31490,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         name:
@@ -32214,9 +32204,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         rich_description:
@@ -32275,9 +32262,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         item_type:
@@ -34166,9 +34150,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         custom_id:
@@ -34215,9 +34196,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         name:
@@ -34739,9 +34717,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         custom_id:
@@ -34795,9 +34770,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         meta_thumbnail:
