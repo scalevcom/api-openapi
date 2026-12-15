@@ -3554,7 +3554,10 @@ paths:
         - Storefront
       operationId: createStorefrontPublicOrderPayment
       summary: Create a payment for a public storefront order
-      description: Public storefront endpoint. Idempotent for orders that already have payment instructions or already expose a `payment_url`.
+      description: >
+        Public storefront endpoint. Idempotent for orders that already have
+        payment instructions or already expose a `payment_url`. New payment
+        requests return 400 while an order is awaiting spam review.
       responses:
         "200":
           description: Public storefront order with payment instructions
@@ -23871,7 +23874,11 @@ components:
         recaptcha_token:
           type: string
           nullable: true
-          description: Runtime-generated form reCAPTCHA token.
+          description: >
+            Send a fresh form reCAPTCHA token for the order_create action on
+            every submission. During high order volume, missing or failed
+            verification places the order in spam review. A successful HTTP
+            response can still represent an order held for review.
         event_source_url:
           type: string
           format: uri
