@@ -492,6 +492,62 @@ paths:
               properties:
                 name: &a1
                   type: string
+  /v3/hosted-apps/usage:
+    get:
+      operationId: getHostedAppsUsage
+      tags: [Apps]
+      summary: Read monthly Apps hosting usage and Volt charges
+      description: |
+        Read hosting usage for all projects in the selected business with `hosted_app:read`.
+        Each project's hosted Preview and Production share its allowances. Monthly counters
+        accumulate over completed UTC days. Storage reflects the latest measured day in the
+        month. The current day may be missing until the next day. This report excludes
+        Apps AI editing costs and doesn't return prices or exchange rates.
+
+        For example, with a restricted API key in `SCALEV_API_KEY`, run
+
+        ```sh
+        curl --fail-with-body -H "Authorization: Bearer $SCALEV_API_KEY" "https://api.scalev.com/v3/hosted-apps/usage?month=2026-11"
+        ```
+      externalDocs:
+        description: Apps hosting and Volt
+        url: https://dev.scalev.com/docs/apps-hosting-billing
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:read]
+      parameters:
+        - name: month
+          in: query
+          required: false
+          description: UTC calendar month. Defaults to the current UTC month.
+          schema:
+            type: string
+            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+            example: "2026-11"
+      responses:
+        "200":
+          description: Business totals and usage per project for the requested month.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [month, volt_charged, suspended, projects]
+                properties:
+                  month: { type: string, example: "2026-11" }
+                  volt_charged: { type: integer, minimum: 0, description: Whole Volt deducted for hosting across the business this month. }
+                  suspended: { type: boolean, description: Current business suspension state even when requesting a previous month. }
+                  projects:
+                    type: array
+                    description: Active projects and archived projects with usage in the requested month.
+                    items:
+                      $ref: "#/components/schemas/HostedAppMonthlyUsage"
+        "400":
+          description: Invalid month. Use YYYY-MM (error code invalid_month).
+        "401":
+          description: Authentication required.
+        "403":
+          description: Missing permission to read Apps for this business.
   /v3/hosted-apps/{id}:
     patch:
       tags:
@@ -17662,6 +17718,47 @@ components:
         inserted_at: &a2
           type: string
         updated_at: *a2
+    HostedAppUsageCounter:
+      type: object
+      required: [used, free, billable]
+      properties:
+        used: { type: integer, format: int64, minimum: 0 }
+        free: { type: integer, format: int64, minimum: 0, description: Full included allowance in this meter's units. }
+        billable: { type: integer, format: int64, minimum: 0, description: Usage above the allowance in this meter's units. }
+    HostedAppMonthlyUsage:
+      type: object
+      required: [project_id, name, archived, volt_charged, charges, usage]
+      properties:
+        project_id: { type: string, format: uuid }
+        name: { type: string }
+        archived: { type: boolean }
+        volt_charged: { type: integer, minimum: 0, description: Whole Volt charged for this project in the requested month. }
+        charges:
+          type: array
+          description: UTC usage days with a positive hosting debit, newest first. Each debit is the increase in the project's rounded cumulative total.
+          items:
+            type: object
+            required: [day, volt_charged]
+            properties:
+              day: { type: string, format: date }
+              volt_charged: { type: integer, minimum: 1 }
+        usage:
+          type: object
+          description: Request and write totals are monthly. Database writes count rows. Storage meters use bytes on the latest reported day.
+          required: [requests, database_writes, database_hours, database_storage_bytes, file_storage_bytes]
+          properties:
+            requests: { $ref: "#/components/schemas/HostedAppUsageCounter" }
+            database_writes: { $ref: "#/components/schemas/HostedAppUsageCounter" }
+            database_hours:
+              type: object
+              description: Monthly active Durable Object hours, rounded to two decimal places.
+              required: [used, free, billable]
+              properties:
+                used: { type: number, minimum: 0 }
+                free: { type: number, minimum: 0 }
+                billable: { type: number, minimum: 0 }
+            database_storage_bytes: { $ref: "#/components/schemas/HostedAppUsageCounter" }
+            file_storage_bytes: { $ref: "#/components/schemas/HostedAppUsageCounter" }
     HostedApp:
       type: object
       properties:
