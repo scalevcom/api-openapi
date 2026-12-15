@@ -5940,6 +5940,8 @@ paths:
         a successful credential check returns customer JWT tokens. If the store
         requires OTP, a successful credential check sends the one-time code and
         returns a message object so the frontend can show the OTP entry step.
+        Incorrect credentials return the same login error for unknown emails and incorrect passwords.
+        Wait at least one minute before requesting another customer email code.
       parameters:
         - $ref: "#/components/parameters/StoreId"
         - $ref: "#/components/parameters/StorefrontPublicApiKey"
@@ -5952,13 +5954,18 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
   /v3/stores/{store_id}/public/auth/otp/verify:
     post:
       tags:
         - Customer Auth
       operationId: verifyCustomerOtp
       summary: Verify a customer login OTP
-      description: "Public storefront endpoint. A successful OTP verification returns customer JWT tokens."
+      description: >
+        Public storefront endpoint. A successful OTP verification returns customer JWT tokens.
+        Each customer email code can be used once and expires after five minutes.
+        After three unsuccessful attempts the customer must request a new code.
       parameters:
         - $ref: "#/components/parameters/StoreId"
         - $ref: "#/components/parameters/StorefrontPublicApiKey"
@@ -5971,6 +5978,8 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
   /v3/stores/{store_id}/public/auth/jwt/refresh:
     post:
       tags:
@@ -6026,6 +6035,9 @@ paths:
         `http(s)://<allowed-storefront-host>/reset-password?token=<reset-token>`.
         Calls without an `Origin` header fall back to the hosted storefront
         custom domain and use the same `/reset-password?token=...` path.
+        The same empty success response is returned for unknown addresses and
+        suppressed repeat requests. Each customer account can receive one
+        link per minute and up to five links in a rolling hour per store.
       parameters:
         - $ref: "#/components/parameters/StoreId"
         - $ref: "#/components/parameters/StorefrontPublicApiKey"
@@ -6036,6 +6048,8 @@ paths:
           $ref: "#/components/responses/NoContentResponse"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
   /v3/stores/{store_id}/public/auth/save-password:
     post:
       tags:
