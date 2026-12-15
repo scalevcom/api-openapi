@@ -3828,9 +3828,12 @@ paths:
         authorization request. Codes are single-use. A registered client's
         permissions are limited to the scopes approved for that client that
         are still enabled on each installation. Refresh preserves this limit.
-        Refresh issues tokens only for the businesses
-        whose installation is still active and enabled; revoked or disabled
-        businesses are left out and the others stay usable. Refresh returns
+        Older registered clients refresh normally. Where several approvals
+        could apply, only their shared permissions carry forward. Without a
+        matching approval, identity and refresh remain available with no
+        scoped permissions.
+        Refresh includes only active, enabled installations. Other connected
+        businesses remain usable if one is revoked or disabled. Refresh returns
         `invalid_grant` when none remain.
       requestBody:
         $ref: "#/components/requestBodies/OAuthTokenRequestBody"
