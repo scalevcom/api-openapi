@@ -3804,7 +3804,8 @@ paths:
         `token_endpoint_auth_method=none` and S256 PKCE. Registration needs no
         authentication and grants no business access. The `scope` registration
         field is ignored; request scopes during authorization, where the
-        merchant approves them.
+        merchant approves them. If a registered client omits the scope, the
+        hosted consent form starts with no permissions selected.
       requestBody:
         $ref: "#/components/requestBodies/OAuthClientRegistrationRequestBody"
       responses:
@@ -3824,7 +3825,10 @@ paths:
         registrations with `token_endpoint_auth_method=none` omit
         `client_secret`. Every authorization-code exchange must send a
         `code_verifier` that matches the S256 code challenge from the
-        authorization request. Refresh issues tokens only for the businesses
+        authorization request. Codes are single-use. A registered client's
+        permissions are limited to the scopes approved for that client that
+        are still enabled on each installation. Refresh preserves this limit.
+        Refresh issues tokens only for the businesses
         whose installation is still active and enabled; revoked or disabled
         businesses are left out and the others stay usable. Refresh returns
         `invalid_grant` when none remain.
@@ -21946,13 +21950,16 @@ components:
         redirect_uri:
           type: string
           format: uri
-          description: Redirect URI used on the authorization request.
+          description: Optional. Must exactly match the authorization redirect URI when supplied.
         code_verifier:
           type: string
+          minLength: 43
+          maxLength: 128
+          pattern: '^[A-Za-z0-9._~-]+$'
           description:
             PKCE code verifier, required for every authorization-code exchange.
             Must be 43 to 128 unreserved characters and match the S256 code
-            challenge sent during authorization.
+            challenge sent during authorization (43 unpadded base64url characters).
         refresh_token:
           type: string
           description: Refresh token, required for `refresh_token`.
