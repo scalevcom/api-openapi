@@ -210,7 +210,15 @@ paths:
         - $ref: '#/components/parameters/PreviousCursor'
         - { in: query, name: recipient, schema: { type: string } }
         - { in: query, name: environment, schema: { type: string } }
-        - { in: query, name: project_id, schema: { type: string, format: uuid } }
+        - in: query
+          name: app_id
+          description: Filter by app ID. When sending both app_id and project_id, use the same ID.
+          schema: { type: string, format: uuid }
+        - in: query
+          name: project_id
+          deprecated: true
+          description: Compatibility alias for app_id.
+          schema: { type: string, format: uuid }
         - { in: query, name: since, schema: { type: string, format: date-time } }
         - { in: query, name: until, schema: { type: string, format: date-time } }
         - { in: query, name: status, schema: { type: string } }
@@ -312,7 +320,15 @@ paths:
         - $ref: '#/components/parameters/PreviousCursor'
         - { in: query, name: recipient, schema: { type: string } }
         - { in: query, name: environment, schema: { type: string } }
-        - { in: query, name: project_id, schema: { type: string, format: uuid } }
+        - in: query
+          name: app_id
+          description: Filter by app ID. When sending both app_id and project_id, use the same ID.
+          schema: { type: string, format: uuid }
+        - in: query
+          name: project_id
+          deprecated: true
+          description: Compatibility alias for app_id.
+          schema: { type: string, format: uuid }
         - { in: query, name: since, schema: { type: string, format: date-time } }
         - { in: query, name: until, schema: { type: string, format: date-time } }
         - { in: query, name: after_id, schema: { type: string, format: uuid } }
@@ -510,7 +526,8 @@ paths:
       summary: Read monthly Apps hosting usage and Volt charges
       description: |
         Read hosting usage for all apps in the selected business with `hosted_app:read`.
-        Each app's hosted Preview and Production share its allowances. Monthly counters
+        Find each app by `app_id` in the `apps` array. Hosted Preview and Production
+        share the app’s allowances. Monthly counters
         accumulate over completed UTC days. Storage reflects the latest measured day in the
         month. The current day may be missing until the next day. This report excludes
         Apps AI editing costs and doesn't return prices or exchange rates.
@@ -543,12 +560,18 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [month, volt_charged, suspended, projects]
+                required: [month, volt_charged, suspended, apps, projects]
                 properties:
                   month: { type: string, example: "2026-11" }
                   volt_charged: { type: integer, minimum: 0, description: Whole Volt deducted for hosting across the business this month. }
                   suspended: { type: boolean, description: Current business suspension state even when requesting a previous month. }
                   projects:
+                    type: array
+                    deprecated: true
+                    description: Compatibility alias for apps.
+                    items:
+                      $ref: "#/components/schemas/HostedAppMonthlyUsage"
+                  apps:
                     type: array
                     description: Active apps and archived apps with usage in the requested month.
                     items:
@@ -619,12 +642,13 @@ paths:
       operationId: getHostedApp
       summary: Read an app
       description: |
-        Returns the app and its 20 most recent deployments, newest first.
+        Read the app in `app` and its 20 most recent deployments in `deployments`, newest first.
+        Each deployment’s `app_id` matches `app.id`.
 
         Show the linked app and its deployment history with
 
         ```sh
-        scalev apps logs --json
+        scalev apps get --json
         ```
       security:
         - bearerAuth: []
@@ -643,9 +667,15 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [app, project, deployments]
                 properties:
-                  project:
+                  app:
                     $ref: "#/components/schemas/HostedApp"
+                  project:
+                    deprecated: true
+                    description: Compatibility alias for app.
+                    allOf:
+                      - $ref: "#/components/schemas/HostedApp"
                   deployments:
                     type: array
                     items:
@@ -1055,10 +1085,11 @@ paths:
             application/json:
               schema: &hostedAppArtifact
                 type: object
-                required: [id, project_id, size, sha256, inserted_at]
+                required: [id, app_id, project_id, size, sha256, inserted_at]
                 properties:
                   id: *a2
-                  project_id: *a2
+                  app_id: *a2
+                  project_id: { type: string, format: uuid, deprecated: true, description: Compatibility alias for app_id. }
                   size: &a3
                     type: integer
                   sha256: *a1
@@ -17847,7 +17878,8 @@ components:
           properties:
             from: { type: string }
             to: { type: string }
-            project_id: { type: string, format: uuid, nullable: true }
+            app_id: { type: string, format: uuid, nullable: true }
+            project_id: { type: string, format: uuid, nullable: true, deprecated: true, description: Compatibility alias for app_id. }
             reason: { type: string, nullable: true }
             created_at: { type: string, format: date-time }
             scheduled_at: { type: string, format: date-time, nullable: true }
@@ -17870,7 +17902,8 @@ components:
           properties:
             id: { type: string, format: uuid, description: Email ID. }
             to: { type: string }
-            project_id: { type: string, format: uuid, nullable: true }
+            app_id: { type: string, format: uuid, nullable: true }
+            project_id: { type: string, format: uuid, nullable: true, deprecated: true, description: Compatibility alias for app_id. }
             environment: { type: string }
             test: { type: boolean }
             reason: { type: string, nullable: true }
@@ -18006,7 +18039,8 @@ components:
         id: &a1
           type: string
           format: uuid
-        project_id: *a1
+        app_id: *a1
+        project_id: { type: string, format: uuid, deprecated: true, description: Compatibility alias for app_id. }
         artifact_id:
           type: string
           format: uuid
@@ -18060,9 +18094,10 @@ components:
         billable: { type: integer, format: int64, minimum: 0, description: Usage above the allowance in this meter's units. }
     HostedAppMonthlyUsage:
       type: object
-      required: [project_id, name, archived, volt_charged, charges, usage]
+      required: [app_id, project_id, name, archived, volt_charged, charges, usage]
       properties:
-        project_id: { type: string, format: uuid }
+        app_id: { type: string, format: uuid }
+        project_id: { type: string, format: uuid, deprecated: true, description: Compatibility alias for app_id. }
         name: { type: string }
         archived: { type: boolean }
         volt_charged: { type: integer, minimum: 0, description: Whole Volt charged for this app in the requested month. }
