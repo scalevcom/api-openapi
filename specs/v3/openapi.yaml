@@ -765,7 +765,7 @@ paths:
       description: |
         Returns names and configuration status only. Owners can manage values in the project Settings → Secrets.
 
-        With Scalev CLI 0.4.0 or later, run
+        With the latest Scalev CLI, run
 
         ```sh
         scalev secrets list --json
@@ -808,7 +808,7 @@ paths:
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
 
-        With Scalev CLI 0.4.0 or later, create the pair with two hidden prompts. Use `--same` instead to enter one value for both.
+        With the latest Scalev CLI, create the pair with two hidden prompts. Use `--same` instead to enter one value for both.
 
         ```sh
         scalev secrets set OPENAI_API_KEY --separate
@@ -848,7 +848,7 @@ paths:
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
 
-        With Scalev CLI 0.4.0 or later, confirm the name when prompted to delete it from both environments.
+        With the latest Scalev CLI, confirm the name when prompted to delete it from both environments.
 
         ```sh
         scalev secrets delete OPENAI_API_KEY
@@ -875,7 +875,7 @@ paths:
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
 
-        With Scalev CLI 0.4.0 or later, run
+        With the latest Scalev CLI, run
 
         ```sh
         scalev secrets set OPENAI_API_KEY --env both --separate
@@ -919,7 +919,7 @@ paths:
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
 
-        With Scalev CLI 0.4.0 or later, run
+        With the latest Scalev CLI, run
 
         ```sh
         scalev secrets set OPENAI_API_KEY --env preview
@@ -956,7 +956,7 @@ paths:
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
 
-        With Scalev CLI 0.4.0 or later, run
+        With the latest Scalev CLI, run
 
         ```sh
         scalev secrets set OPENAI_API_KEY --env production
