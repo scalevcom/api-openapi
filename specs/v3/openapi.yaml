@@ -1330,6 +1330,73 @@ paths:
           description: Project unavailable
         "503":
           description: Verification temporarily unavailable
+  /v3/hosted-apps/{id}/preview-access:
+    parameters:
+      - name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "createHostedPreviewAccess"
+      tags:
+        - "Apps"
+      summary: "Open a private Preview"
+      description: "Issue temporary access to a private Preview. Keep the returned token and single-use login URL private. Use `scalev apps preview open` for a browser or `scalev apps preview fetch /` for a request."
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - "hosted_app:deploy"
+      responses:
+        "200":
+          description: "Preview access. Keep the token and link private."
+          headers:
+            Cache-Control:
+              schema:
+                type: "string"
+                enum:
+                  - "private, no-store"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                  - "url"
+                  - "header"
+                  - "token"
+                  - "expires_at"
+                  - "login_url"
+                  - "login_expires_at"
+                properties:
+                  url:
+                    type: "string"
+                    format: "uri"
+                    description: "The Preview address."
+                  header:
+                    type: "string"
+                    enum:
+                      - "X-Scalev-Preview-Access"
+                  token:
+                    type: "string"
+                    description: "Send it only to the Preview address."
+                  expires_at:
+                    type: "string"
+                    format: "date-time"
+                  login_url:
+                    type: "string"
+                    format: "uri"
+                    description: "Works once."
+                  login_expires_at:
+                    type: "string"
+                    format: "date-time"
+        "403":
+          description: "Owner access, Apps pilot or required scope missing"
+        "404":
+          description: "Project unavailable or archived"
+        "503":
+          description: "`ai_builder_runtime_unavailable`: Preview access could not be issued. Retry later."
   /v3/hosted-apps/{id}/preview:
     get:
       tags:
@@ -2923,6 +2990,64 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "404":
           $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_unique_id}/cart:
+    parameters:
+      - $ref: "#/components/parameters/PageUniqueId"
+      - $ref: "#/components/parameters/PagePublicApiKey"
+      - $ref: "#/components/parameters/StorefrontScalevGuestToken"
+    get:
+      tags:
+        - "Landing Page Runtime"
+      operationId: "getPagePublicCart"
+      summary: "Read the guest cart for a landing page"
+      description: "Use the published page origin and page key. The first request creates a cart when needed. Reuse the returned guest_token in the X-Scalev-Guest-Token header to continue the same cart."
+      responses:
+        "200":
+          description: "Guest cart"
+          headers:
+            X-Scalev-Guest-Token:
+              description: "Browser-safe guest cart token. Reuse this value in the `X-Scalev-Guest-Token` request header."
+              schema:
+                type: "string"
+                format: "uuid"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestCart"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_unique_id}/cart/items:
+    parameters:
+      - $ref: "#/components/parameters/PageUniqueId"
+      - $ref: "#/components/parameters/PagePublicApiKey"
+      - $ref: "#/components/parameters/StorefrontScalevGuestToken"
+    post:
+      tags:
+        - "Landing Page Runtime"
+      operationId: "addPagePublicCartItem"
+      summary: "Add an item to a landing page guest cart"
+      description: "Use the published page origin and page key. The first request creates a cart when needed. Reuse the returned guest_token in the X-Scalev-Guest-Token header to continue the same cart."
+      requestBody:
+        $ref: "#/components/requestBodies/CartItemRequestBody"
+      responses:
+        "201":
+          description: "Guest cart"
+          headers:
+            X-Scalev-Guest-Token:
+              description: "Browser-safe guest cart token. Reuse this value in the `X-Scalev-Guest-Token` request header."
+              schema:
+                type: "string"
+                format: "uuid"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestCart"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/pages/{page_unique_id}/checkout/shipping-options:
     parameters:
       - $ref: "#/components/parameters/PageUniqueId"
@@ -4306,6 +4431,184 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/LandingPageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_id}/custom-phone-verification/check:
+    parameters:
+      - $ref: "#/components/parameters/LandingPagePageId"
+    post:
+      tags:
+        - "Landing Pages"
+      operationId: "checkLandingPagePhone"
+      summary: "Check landing page phone verification"
+      description: "Return the verification status for the custom WhatsApp number without sending a message. Supply custom_phone or current_page_display_id. Omit both to use the current display."
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - "page:update"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                custom_phone:
+                  type: "string"
+                  description: "Number to verify before saving a display."
+                current_page_display_id:
+                  type: "integer"
+                  description: "Saved display belonging to this page."
+                after_submit_event:
+                  type: "string"
+                  description: "Optional submit behavior for an unsaved phone."
+      responses:
+        "200":
+          description: "Page phone verification status. Keep any returned verification link private."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LandingPagePhoneVerification"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_id}/custom-phone-verification/reverse-otp:
+    parameters:
+      - $ref: "#/components/parameters/LandingPagePageId"
+    post:
+      tags:
+        - "Landing Pages"
+      operationId: "createLandingPageReverseOtp"
+      summary: "Start reverse verification for a page phone"
+      description: "Return the existing verified status or a private WhatsApp link and token. The phone owner sends the prepared message to complete verification. Supply custom_phone or current_page_display_id. Omit both to use the current display."
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - "page:update"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                custom_phone:
+                  type: "string"
+                  description: "Number to verify before saving a display."
+                current_page_display_id:
+                  type: "integer"
+                  description: "Saved display belonging to this page."
+      responses:
+        "200":
+          description: "Page phone verification status. Keep any returned verification link private."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LandingPagePhoneVerification"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_id}/custom-phone-verification/otp:
+    parameters:
+      - $ref: "#/components/parameters/LandingPagePageId"
+    post:
+      tags:
+        - "Landing Pages"
+      operationId: "sendLandingPageOtp"
+      summary: "Send a WhatsApp code to the page phone"
+      description: "Send a verification code only with the phone owner’s consent. This can use WhatsApp quota or incur a Volt charge. A verified phone returns its current status without sending a code. Supply custom_phone or current_page_display_id. Omit both to use the current display."
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - "page:update"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                custom_phone:
+                  type: "string"
+                  description: "Number to verify before saving a display."
+                current_page_display_id:
+                  type: "integer"
+                  description: "Saved display belonging to this page."
+      responses:
+        "200":
+          description: "Page phone verification status. Keep any returned verification link private."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LandingPagePhoneVerification"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_id}/custom-phone-verification/otp/verify:
+    parameters:
+      - $ref: "#/components/parameters/LandingPagePageId"
+    post:
+      tags:
+        - "Landing Pages"
+      operationId: "verifyLandingPageOtp"
+      summary: "Verify the WhatsApp code for a page phone"
+      description: "Submit the code privately for the same page and target phone. Do not log the code. Supply custom_phone or current_page_display_id. Omit both to use the current display."
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - "page:update"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+                - "otp"
+              properties:
+                custom_phone:
+                  type: "string"
+                  description: "Number to verify before saving a display."
+                current_page_display_id:
+                  type: "integer"
+                  description: "Saved display belonging to this page."
+                otp:
+                  type: "string"
+                  pattern: "^[0-9]{6}$"
+                  writeOnly: true
+                  description: "Six-digit verification code."
+      responses:
+        "200":
+          description: "Page phone verification status. Keep any returned verification link private."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LandingPagePhoneVerification"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
@@ -17482,6 +17785,45 @@ components:
           schema:
             $ref: "#/components/schemas/BundlePriceOptionExtendedRelation"
   schemas:
+    LandingPagePhoneVerification:
+      type: "object"
+      required:
+        - "verification_status"
+      properties:
+        page_id: &a2
+          type: "integer"
+        current_page_display_id:
+          type: "integer"
+          nullable: true
+        phone_number:
+          type: "string"
+          nullable: true
+        verification_required: &a1
+          type: "boolean"
+        is_verified: *a1
+        verification_status:
+          type: "string"
+          enum:
+            - "verified"
+            - "unverified"
+            - "not_required"
+            - "pending_otp"
+            - "pending_reverse_otp"
+        expires_at:
+          type: "string"
+          format: "date-time"
+          nullable: true
+        verification_token:
+          type: "string"
+          nullable: true
+        wa_redirect_url:
+          type: "string"
+          format: "uri"
+          nullable: true
+        quota_limit: *a2
+        quota_usage: *a2
+        volt_charged: *a1
+        volt_cost: *a2
     SendEmail:
       type: object
       additionalProperties: false
