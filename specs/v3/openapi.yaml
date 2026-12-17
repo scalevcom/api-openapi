@@ -456,10 +456,10 @@ paths:
       description: |
         Creates a project that members can open in Apps AI or edit with Git. Supply a name of 1 to 100 characters. The pilot allows three active projects per business.
 
-        In a directory initialized with `scalev init`, create and link the project with
+        In a directory initialized with `scalev apps init`, create and link the project with
 
         ```sh
-        scalev link --name "Editorial CMS"
+        scalev apps create --name "Editorial CMS"
         ```
       security:
         - bearerAuth: []
@@ -649,7 +649,7 @@ paths:
         Show the linked project and its deployment history with
 
         ```sh
-        scalev logs --json
+        scalev apps logs --json
         ```
       security:
         - bearerAuth: []
@@ -696,8 +696,8 @@ paths:
         Clone the project with the Scalev credential helper configured, or add the remote to an existing checkout:
 
         ```sh
-        scalev git clone --project PROJECT_ID
-        scalev git remote add --project PROJECT_ID
+        scalev apps git clone --project PROJECT_ID
+        scalev apps git remote add --project PROJECT_ID
         ```
       security:
         - bearerAuth: []
@@ -729,7 +729,7 @@ paths:
       tags: [Apps]
       summary: Issue a temporary Git credential
       description: |
-        Issues a password for this project's Scalev remote only, valid for 10 minutes, with the username `scalev`. The credential helper that `scalev git clone` and `scalev git remote add` configure calls this endpoint for you.
+        Issues a password for this project's Scalev remote only, valid for 10 minutes, with the username `scalev`. The credential helper that `scalev apps git clone` and `scalev apps git remote add` configure calls this endpoint for you.
 
         While a GitHub repository is connected, the response holds only the GitHub `url`. Authenticate to GitHub with your own credentials.
       security:
@@ -768,7 +768,7 @@ paths:
         With the latest Scalev CLI, run
 
         ```sh
-        scalev secrets list --json
+        scalev apps secrets list --json
         ```
       security:
         - bearerAuth: []
@@ -811,7 +811,7 @@ paths:
         With the latest Scalev CLI, create the pair with two hidden prompts. Use `--same` instead to enter one value for both.
 
         ```sh
-        scalev secrets set OPENAI_API_KEY --separate
+        scalev apps secrets set OPENAI_API_KEY --separate
         ```
       security:
         - bearerAuth: []
@@ -851,7 +851,7 @@ paths:
         With the latest Scalev CLI, confirm the name when prompted to delete it from both environments.
 
         ```sh
-        scalev secrets delete OPENAI_API_KEY
+        scalev apps secrets delete OPENAI_API_KEY
         ```
       security:
         - bearerAuth: []
@@ -878,7 +878,7 @@ paths:
         With the latest Scalev CLI, run
 
         ```sh
-        scalev secrets set OPENAI_API_KEY --env both --separate
+        scalev apps secrets set OPENAI_API_KEY --env both --separate
         ```
       security:
         - bearerAuth: []
@@ -922,7 +922,7 @@ paths:
         With the latest Scalev CLI, run
 
         ```sh
-        scalev secrets set OPENAI_API_KEY --env preview
+        scalev apps secrets set OPENAI_API_KEY --env preview
         ```
       security:
         - bearerAuth: []
@@ -959,7 +959,7 @@ paths:
         With the latest Scalev CLI, run
 
         ```sh
-        scalev secrets set OPENAI_API_KEY --env production
+        scalev apps secrets set OPENAI_API_KEY --env production
         ```
       security:
         - bearerAuth: []
@@ -994,7 +994,7 @@ paths:
         From the linked project directory, run
 
         ```sh
-        scalev logs --deployment DEPLOYMENT_ID --json
+        scalev apps logs --deployment DEPLOYMENT_ID --json
         ```
       security:
         - bearerAuth: []
@@ -1058,7 +1058,7 @@ paths:
       description: |
         Legacy multipart ZIP with verified SHA-256, up to 20 MiB. New clients use the private artifact upload and completion endpoints.
 
-        For this legacy endpoint, use a restricted API key and the lowercase SHA-256 digest of artifact.zip. For new deployments, `scalev deploy` uses the signed upload flow.
+        For this legacy endpoint, use a restricted API key and the lowercase SHA-256 digest of artifact.zip. For new deployments, `scalev apps deploy` uses the signed upload flow.
 
         ```sh
         curl --fail-with-body -X POST -H "Authorization: Bearer $SCALEV_API_KEY" -F "artifact=@artifact.zip" -F "sha256=$ARTIFACT_SHA256" "https://api.scalev.com/v3/hosted-apps/$PROJECT_ID/artifacts"
@@ -1123,7 +1123,7 @@ paths:
         From a linked project directory, run
 
         ```sh
-        scalev files upload cover.png --json
+        scalev apps files upload cover.png --json
         ```
       security:
         - bearerAuth: []
@@ -1177,7 +1177,7 @@ paths:
         From a linked project directory, run
 
         ```sh
-        scalev files copy-to-production KEY --json
+        scalev apps files copy-to-production KEY --json
         ```
       security:
         - bearerAuth: []
@@ -1226,7 +1226,7 @@ paths:
         The CLI requests upload authorization as part of deploying a Preview.
 
         ```sh
-        scalev deploy --json
+        scalev apps deploy --json
         ```
       security:
         - bearerAuth: []
@@ -1295,7 +1295,7 @@ paths:
         The CLI sends the ZIP to the authorized storage URL and completes verification before deploying Preview.
 
         ```sh
-        scalev deploy --json
+        scalev apps deploy --json
         ```
       security:
         - bearerAuth: []
@@ -1342,7 +1342,7 @@ paths:
         From the linked project directory, run
 
         ```sh
-        scalev preview --json
+        scalev apps preview --json
         ```
       security:
         - bearerAuth: []
@@ -1463,7 +1463,7 @@ paths:
         Build, upload and deploy a Preview from the linked directory. Add `--publish` to promote the same artifact after Preview succeeds.
 
         ```sh
-        scalev deploy --json
+        scalev apps deploy --json
         ```
       security:
         - bearerAuth: []
@@ -1522,10 +1522,10 @@ paths:
       description: |
         Publish or roll back to the selected successful deployment, or unpublish Production.
 
-        Publish the exact successful Preview deployment with the following command. To restore an earlier version use `scalev rollback --deployment PREVIOUS_DEPLOYMENT_ID`. Use `scalev unpublish` to take Production offline.
+        Publish the exact successful Preview deployment with the following command. To restore an earlier version use `scalev apps rollback --deployment PREVIOUS_DEPLOYMENT_ID`. Use `scalev apps unpublish` to take Production offline.
 
         ```sh
-        scalev publish --deployment PREVIEW_DEPLOYMENT_ID --json
+        scalev apps publish --deployment PREVIEW_DEPLOYMENT_ID --json
         ```
       security:
         - bearerAuth: []
@@ -1628,7 +1628,7 @@ paths:
         Repeat the original command in the same directory with its original idempotency key to resume the same deployment.
 
         ```sh
-        scalev deploy --idempotency-key ORIGINAL_OPERATION_KEY --json
+        scalev apps deploy --idempotency-key ORIGINAL_OPERATION_KEY --json
         ```
       security:
         - bearerAuth: []
@@ -1872,7 +1872,7 @@ paths:
         From the linked project directory, run
 
         ```sh
-        scalev health --env preview --json
+        scalev apps health --env preview --json
         ```
       security:
         - bearerAuth: []
@@ -1917,7 +1917,7 @@ paths:
         From the linked project directory, run
 
         ```sh
-        scalev metrics --env production --range 24h --json
+        scalev apps metrics --env production --range 24h --json
         ```
       security:
         - bearerAuth: []
@@ -1984,7 +1984,7 @@ paths:
         From the linked project directory, run
 
         ```sh
-        scalev logs --env production --range 1h --severity error --json
+        scalev apps logs --env production --range 1h --severity error --json
         ```
       security:
         - bearerAuth: []
@@ -2050,7 +2050,7 @@ paths:
         Follow new Production requests until you press Ctrl+C.
 
         ```sh
-        scalev logs --env production --follow
+        scalev apps logs --env production --follow
         ```
       security:
         - bearerAuth: []
