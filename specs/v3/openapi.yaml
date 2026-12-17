@@ -48,10 +48,10 @@ tags:
   - name: Apps
     description: >-
       Projects, deployments, releases, monitoring and server-side secrets for
-      hosted Preview and Production. Members can act with the corresponding
-      Apps role permission. OAuth and API keys must also authorize the action.
-      Nexus checks the current role of the OAuth authorizer or API key creator
-      in the selected business. Business ownership is unnecessary.
+      hosted Preview and Production. Each action requires the corresponding Apps
+      permission in the selected business. For OAuth tokens and API keys, the
+      credential and the current role of the member who authorized the app or
+      created the key must both allow the action.
     externalDocs:
       description: Deploy and manage an app
       url: https://dev.scalev.com/docs/deploy-a-hosted-app
