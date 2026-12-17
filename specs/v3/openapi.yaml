@@ -456,10 +456,10 @@ paths:
       description: |
         Creates a project that members can open in Apps AI or edit with Git. Supply a name of 1 to 100 characters. The pilot allows three active projects per business.
 
-        In a directory initialized with `scalev init`, create and link the project with
+        In a directory initialized with `scalev apps init`, create and link the project with
 
         ```sh
-        scalev link --name "Editorial CMS"
+        scalev apps create --name "Editorial CMS"
         ```
       security:
         - bearerAuth: []
@@ -492,6 +492,62 @@ paths:
               properties:
                 name: &a1
                   type: string
+  /v3/hosted-apps/usage:
+    get:
+      operationId: getHostedAppsUsage
+      tags: [Apps]
+      summary: Read monthly Apps hosting usage and Volt charges
+      description: |
+        Read hosting usage for all projects in the selected business with `hosted_app:read`.
+        Each project's hosted Preview and Production share its allowances. Monthly counters
+        accumulate over completed UTC days. Storage reflects the latest measured day in the
+        month. The current day may be missing until the next day. This report excludes
+        Apps AI editing costs and doesn't return prices or exchange rates.
+
+        For example, with a restricted API key in `SCALEV_API_KEY`, run
+
+        ```sh
+        curl --fail-with-body -H "Authorization: Bearer $SCALEV_API_KEY" "https://api.scalev.com/v3/hosted-apps/usage?month=2026-11"
+        ```
+      externalDocs:
+        description: Apps hosting and Volt
+        url: https://dev.scalev.com/docs/apps-hosting-billing
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:read]
+      parameters:
+        - name: month
+          in: query
+          required: false
+          description: UTC calendar month. Defaults to the current UTC month.
+          schema:
+            type: string
+            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+            example: "2026-11"
+      responses:
+        "200":
+          description: Business totals and usage per project for the requested month.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [month, volt_charged, suspended, projects]
+                properties:
+                  month: { type: string, example: "2026-11" }
+                  volt_charged: { type: integer, minimum: 0, description: Whole Volt deducted for hosting across the business this month. }
+                  suspended: { type: boolean, description: Current business suspension state even when requesting a previous month. }
+                  projects:
+                    type: array
+                    description: Active projects and archived projects with usage in the requested month.
+                    items:
+                      $ref: "#/components/schemas/HostedAppMonthlyUsage"
+        "400":
+          description: Invalid month. Use YYYY-MM (error code invalid_month).
+        "401":
+          description: Authentication required.
+        "403":
+          description: Missing permission to read Apps for this business.
   /v3/hosted-apps/{id}:
     patch:
       tags:
@@ -557,7 +613,7 @@ paths:
         Show the linked project and its deployment history with
 
         ```sh
-        scalev logs --json
+        scalev apps logs --json
         ```
       security:
         - bearerAuth: []
@@ -604,8 +660,8 @@ paths:
         Clone the project with the Scalev credential helper configured, or add the remote to an existing checkout:
 
         ```sh
-        scalev git clone --project PROJECT_ID
-        scalev git remote add --project PROJECT_ID
+        scalev apps git clone --project PROJECT_ID
+        scalev apps git remote add --project PROJECT_ID
         ```
       security:
         - bearerAuth: []
@@ -637,7 +693,7 @@ paths:
       tags: [Apps]
       summary: Issue a temporary Git credential
       description: |
-        Issues a password for this project's Scalev remote only, valid for 10 minutes, with the username `scalev`. The credential helper that `scalev git clone` and `scalev git remote add` configure calls this endpoint for you.
+        Issues a password for this project's Scalev remote only, valid for 10 minutes, with the username `scalev`. The credential helper that `scalev apps git clone` and `scalev apps git remote add` configure calls this endpoint for you.
 
         While a GitHub repository is connected, the response holds only the GitHub `url`. Authenticate to GitHub with your own credentials.
       security:
@@ -673,10 +729,10 @@ paths:
       description: |
         Returns names and configuration status only. Owners can manage values in the project Settings → Secrets.
 
-        With Scalev CLI 0.4.0 or later, run
+        With the latest Scalev CLI, run
 
         ```sh
-        scalev secrets list --json
+        scalev apps secrets list --json
         ```
       security:
         - bearerAuth: []
@@ -716,10 +772,10 @@ paths:
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
 
-        With Scalev CLI 0.4.0 or later, create the pair with two hidden prompts. Use `--same` instead to enter one value for both.
+        With the latest Scalev CLI, create the pair with two hidden prompts. Use `--same` instead to enter one value for both.
 
         ```sh
-        scalev secrets set OPENAI_API_KEY --separate
+        scalev apps secrets set OPENAI_API_KEY --separate
         ```
       security:
         - bearerAuth: []
@@ -756,10 +812,10 @@ paths:
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
 
-        With Scalev CLI 0.4.0 or later, confirm the name when prompted to delete it from both environments.
+        With the latest Scalev CLI, confirm the name when prompted to delete it from both environments.
 
         ```sh
-        scalev secrets delete OPENAI_API_KEY
+        scalev apps secrets delete OPENAI_API_KEY
         ```
       security:
         - bearerAuth: []
@@ -783,10 +839,10 @@ paths:
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
 
-        With Scalev CLI 0.4.0 or later, run
+        With the latest Scalev CLI, run
 
         ```sh
-        scalev secrets set OPENAI_API_KEY --env both --separate
+        scalev apps secrets set OPENAI_API_KEY --env both --separate
         ```
       security:
         - bearerAuth: []
@@ -827,10 +883,10 @@ paths:
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
 
-        With Scalev CLI 0.4.0 or later, run
+        With the latest Scalev CLI, run
 
         ```sh
-        scalev secrets set OPENAI_API_KEY --env preview
+        scalev apps secrets set OPENAI_API_KEY --env preview
         ```
       security:
         - bearerAuth: []
@@ -864,10 +920,10 @@ paths:
       description: |
         Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
 
-        With Scalev CLI 0.4.0 or later, run
+        With the latest Scalev CLI, run
 
         ```sh
-        scalev secrets set OPENAI_API_KEY --env production
+        scalev apps secrets set OPENAI_API_KEY --env production
         ```
       security:
         - bearerAuth: []
@@ -902,7 +958,7 @@ paths:
         From the linked project directory, run
 
         ```sh
-        scalev logs --deployment DEPLOYMENT_ID --json
+        scalev apps logs --deployment DEPLOYMENT_ID --json
         ```
       security:
         - bearerAuth: []
@@ -966,7 +1022,7 @@ paths:
       description: |
         Legacy multipart ZIP with verified SHA-256, up to 20 MiB. New clients use the private artifact upload and completion endpoints.
 
-        For this legacy endpoint, use a restricted API key and the lowercase SHA-256 digest of artifact.zip. For new deployments, `scalev deploy` uses the signed upload flow.
+        For this legacy endpoint, use a restricted API key and the lowercase SHA-256 digest of artifact.zip. For new deployments, `scalev apps deploy` uses the signed upload flow.
 
         ```sh
         curl --fail-with-body -X POST -H "Authorization: Bearer $SCALEV_API_KEY" -F "artifact=@artifact.zip" -F "sha256=$ARTIFACT_SHA256" "https://api.scalev.com/v3/hosted-apps/$PROJECT_ID/artifacts"
@@ -1031,7 +1087,7 @@ paths:
         From a linked project directory, run
 
         ```sh
-        scalev files upload cover.png --json
+        scalev apps files upload cover.png --json
         ```
       security:
         - bearerAuth: []
@@ -1085,7 +1141,7 @@ paths:
         From a linked project directory, run
 
         ```sh
-        scalev files copy-to-production KEY --json
+        scalev apps files copy-to-production KEY --json
         ```
       security:
         - bearerAuth: []
@@ -1134,7 +1190,7 @@ paths:
         The CLI requests upload authorization as part of deploying a Preview.
 
         ```sh
-        scalev deploy --json
+        scalev apps deploy --json
         ```
       security:
         - bearerAuth: []
@@ -1203,7 +1259,7 @@ paths:
         The CLI sends the ZIP to the authorized storage URL and completes verification before deploying Preview.
 
         ```sh
-        scalev deploy --json
+        scalev apps deploy --json
         ```
       security:
         - bearerAuth: []
@@ -1238,6 +1294,73 @@ paths:
           description: Project unavailable
         "503":
           description: Verification temporarily unavailable
+  /v3/hosted-apps/{id}/preview-access:
+    parameters:
+      - name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "createHostedPreviewAccess"
+      tags:
+        - "Apps"
+      summary: "Open a private Preview"
+      description: "Issue temporary access to a private Preview. Keep the returned token and single-use login URL private. Use `scalev apps preview open` for a browser or `scalev apps preview fetch /` for a request."
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - "hosted_app:deploy"
+      responses:
+        "200":
+          description: "Preview access. Keep the token and link private."
+          headers:
+            Cache-Control:
+              schema:
+                type: "string"
+                enum:
+                  - "private, no-store"
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                  - "url"
+                  - "header"
+                  - "token"
+                  - "expires_at"
+                  - "login_url"
+                  - "login_expires_at"
+                properties:
+                  url:
+                    type: "string"
+                    format: "uri"
+                    description: "The Preview address."
+                  header:
+                    type: "string"
+                    enum:
+                      - "X-Scalev-Preview-Access"
+                  token:
+                    type: "string"
+                    description: "Send it only to the Preview address."
+                  expires_at:
+                    type: "string"
+                    format: "date-time"
+                  login_url:
+                    type: "string"
+                    format: "uri"
+                    description: "Works once."
+                  login_expires_at:
+                    type: "string"
+                    format: "date-time"
+        "403":
+          description: "Owner access, Apps pilot or required scope missing"
+        "404":
+          description: "Project unavailable or archived"
+        "503":
+          description: "`ai_builder_runtime_unavailable`: Preview access could not be issued. Retry later."
   /v3/hosted-apps/{id}/preview:
     get:
       tags:
@@ -1250,7 +1373,7 @@ paths:
         From the linked project directory, run
 
         ```sh
-        scalev preview --json
+        scalev apps preview --json
         ```
       security:
         - bearerAuth: []
@@ -1371,7 +1494,7 @@ paths:
         Build, upload and deploy a Preview from the linked directory. Add `--publish` to promote the same artifact after Preview succeeds.
 
         ```sh
-        scalev deploy --json
+        scalev apps deploy --json
         ```
       security:
         - bearerAuth: []
@@ -1430,10 +1553,10 @@ paths:
       description: |
         Publish or roll back to the selected successful deployment, or unpublish Production.
 
-        Publish the exact successful Preview deployment with the following command. To restore an earlier version use `scalev rollback --deployment PREVIOUS_DEPLOYMENT_ID`. Use `scalev unpublish` to take Production offline.
+        Publish the exact successful Preview deployment with the following command. To restore an earlier version use `scalev apps rollback --deployment PREVIOUS_DEPLOYMENT_ID`. Use `scalev apps unpublish` to take Production offline.
 
         ```sh
-        scalev publish --deployment PREVIEW_DEPLOYMENT_ID --json
+        scalev apps publish --deployment PREVIEW_DEPLOYMENT_ID --json
         ```
       security:
         - bearerAuth: []
@@ -1536,7 +1659,7 @@ paths:
         Repeat the original command in the same directory with its original idempotency key to resume the same deployment.
 
         ```sh
-        scalev deploy --idempotency-key ORIGINAL_OPERATION_KEY --json
+        scalev apps deploy --idempotency-key ORIGINAL_OPERATION_KEY --json
         ```
       security:
         - bearerAuth: []
@@ -1780,7 +1903,7 @@ paths:
         From the linked project directory, run
 
         ```sh
-        scalev health --env preview --json
+        scalev apps health --env preview --json
         ```
       security:
         - bearerAuth: []
@@ -1825,7 +1948,7 @@ paths:
         From the linked project directory, run
 
         ```sh
-        scalev metrics --env production --range 24h --json
+        scalev apps metrics --env production --range 24h --json
         ```
       security:
         - bearerAuth: []
@@ -1892,7 +2015,7 @@ paths:
         From the linked project directory, run
 
         ```sh
-        scalev logs --env production --range 1h --severity error --json
+        scalev apps logs --env production --range 1h --severity error --json
         ```
       security:
         - bearerAuth: []
@@ -1958,7 +2081,7 @@ paths:
         Follow new Production requests until you press Ctrl+C.
 
         ```sh
-        scalev logs --env production --follow
+        scalev apps logs --env production --follow
         ```
       security:
         - bearerAuth: []
@@ -2827,6 +2950,64 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StorefrontDiscountCodeCheckResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_unique_id}/cart:
+    parameters:
+      - $ref: "#/components/parameters/PageUniqueId"
+      - $ref: "#/components/parameters/PagePublicApiKey"
+      - $ref: "#/components/parameters/StorefrontScalevGuestToken"
+    get:
+      tags:
+        - "Landing Page Runtime"
+      operationId: "getPagePublicCart"
+      summary: "Read the guest cart for a landing page"
+      description: "Use the published page origin and page key. The first request creates a cart when needed. Reuse the returned guest_token in the X-Scalev-Guest-Token header to continue the same cart."
+      responses:
+        "200":
+          description: "Guest cart"
+          headers:
+            X-Scalev-Guest-Token:
+              description: "Browser-safe guest cart token. Reuse this value in the `X-Scalev-Guest-Token` request header."
+              schema:
+                type: "string"
+                format: "uuid"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestCart"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_unique_id}/cart/items:
+    parameters:
+      - $ref: "#/components/parameters/PageUniqueId"
+      - $ref: "#/components/parameters/PagePublicApiKey"
+      - $ref: "#/components/parameters/StorefrontScalevGuestToken"
+    post:
+      tags:
+        - "Landing Page Runtime"
+      operationId: "addPagePublicCartItem"
+      summary: "Add an item to a landing page guest cart"
+      description: "Use the published page origin and page key. The first request creates a cart when needed. Reuse the returned guest_token in the X-Scalev-Guest-Token header to continue the same cart."
+      requestBody:
+        $ref: "#/components/requestBodies/CartItemRequestBody"
+      responses:
+        "201":
+          description: "Guest cart"
+          headers:
+            X-Scalev-Guest-Token:
+              description: "Browser-safe guest cart token. Reuse this value in the `X-Scalev-Guest-Token` request header."
+              schema:
+                type: "string"
+                format: "uuid"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestCart"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "404":
@@ -3712,7 +3893,8 @@ paths:
         `token_endpoint_auth_method=none` and S256 PKCE. Registration needs no
         authentication and grants no business access. The `scope` registration
         field is ignored; request scopes during authorization, where the
-        merchant approves them.
+        merchant approves them. If a registered client omits the scope, the
+        hosted consent form starts with no permissions selected.
       requestBody:
         $ref: "#/components/requestBodies/OAuthClientRegistrationRequestBody"
       responses:
@@ -3732,9 +3914,15 @@ paths:
         registrations with `token_endpoint_auth_method=none` omit
         `client_secret`. Every authorization-code exchange must send a
         `code_verifier` that matches the S256 code challenge from the
-        authorization request. Refresh issues tokens only for the businesses
-        whose installation is still active and enabled; revoked or disabled
-        businesses are left out and the others stay usable. Refresh returns
+        authorization request. Codes are single-use. A registered client's
+        permissions are limited to the scopes approved for that client that
+        are still enabled on each installation. Refresh preserves this limit.
+        Older registered clients refresh normally. Where several approvals
+        could apply, only their shared permissions carry forward. Without a
+        matching approval, identity and refresh remain available with no
+        scoped permissions.
+        Refresh includes only active, enabled installations. Other connected
+        businesses remain usable if one is revoked or disabled. Refresh returns
         `invalid_grant` when none remain.
       requestBody:
         $ref: "#/components/requestBodies/OAuthTokenRequestBody"
@@ -4207,6 +4395,184 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/LandingPageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_id}/custom-phone-verification/check:
+    parameters:
+      - $ref: "#/components/parameters/LandingPagePageId"
+    post:
+      tags:
+        - "Landing Pages"
+      operationId: "checkLandingPagePhone"
+      summary: "Check landing page phone verification"
+      description: "Return the verification status for the custom WhatsApp number without sending a message. Supply custom_phone or current_page_display_id. Omit both to use the current display."
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - "page:update"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                custom_phone:
+                  type: "string"
+                  description: "Number to verify before saving a display."
+                current_page_display_id:
+                  type: "integer"
+                  description: "Saved display belonging to this page."
+                after_submit_event:
+                  type: "string"
+                  description: "Optional submit behavior for an unsaved phone."
+      responses:
+        "200":
+          description: "Page phone verification status. Keep any returned verification link private."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LandingPagePhoneVerification"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_id}/custom-phone-verification/reverse-otp:
+    parameters:
+      - $ref: "#/components/parameters/LandingPagePageId"
+    post:
+      tags:
+        - "Landing Pages"
+      operationId: "createLandingPageReverseOtp"
+      summary: "Start reverse verification for a page phone"
+      description: "Return the existing verified status or a private WhatsApp link and token. The phone owner sends the prepared message to complete verification. Supply custom_phone or current_page_display_id. Omit both to use the current display."
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - "page:update"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                custom_phone:
+                  type: "string"
+                  description: "Number to verify before saving a display."
+                current_page_display_id:
+                  type: "integer"
+                  description: "Saved display belonging to this page."
+      responses:
+        "200":
+          description: "Page phone verification status. Keep any returned verification link private."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LandingPagePhoneVerification"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_id}/custom-phone-verification/otp:
+    parameters:
+      - $ref: "#/components/parameters/LandingPagePageId"
+    post:
+      tags:
+        - "Landing Pages"
+      operationId: "sendLandingPageOtp"
+      summary: "Send a WhatsApp code to the page phone"
+      description: "Send a verification code only with the phone owner’s consent. This can use WhatsApp quota or incur a Volt charge. A verified phone returns its current status without sending a code. Supply custom_phone or current_page_display_id. Omit both to use the current display."
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - "page:update"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: "object"
+              properties:
+                custom_phone:
+                  type: "string"
+                  description: "Number to verify before saving a display."
+                current_page_display_id:
+                  type: "integer"
+                  description: "Saved display belonging to this page."
+      responses:
+        "200":
+          description: "Page phone verification status. Keep any returned verification link private."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LandingPagePhoneVerification"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/pages/{page_id}/custom-phone-verification/otp/verify:
+    parameters:
+      - $ref: "#/components/parameters/LandingPagePageId"
+    post:
+      tags:
+        - "Landing Pages"
+      operationId: "verifyLandingPageOtp"
+      summary: "Verify the WhatsApp code for a page phone"
+      description: "Submit the code privately for the same page and target phone. Do not log the code. Supply custom_phone or current_page_display_id. Omit both to use the current display."
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth:
+            - "page:update"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              required:
+                - "otp"
+              properties:
+                custom_phone:
+                  type: "string"
+                  description: "Number to verify before saving a display."
+                current_page_display_id:
+                  type: "integer"
+                  description: "Saved display belonging to this page."
+                otp:
+                  type: "string"
+                  pattern: "^[0-9]{6}$"
+                  writeOnly: true
+                  description: "Six-digit verification code."
+      responses:
+        "200":
+          description: "Page phone verification status. Keep any returned verification link private."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LandingPagePhoneVerification"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
@@ -5904,6 +6270,8 @@ paths:
         a successful credential check returns customer JWT tokens. If the store
         requires OTP, a successful credential check sends the one-time code and
         returns a message object so the frontend can show the OTP entry step.
+        Incorrect credentials return the same login error for unknown emails and incorrect passwords.
+        Wait at least one minute before requesting another customer email code.
       parameters:
         - $ref: "#/components/parameters/StoreId"
         - $ref: "#/components/parameters/StorefrontPublicApiKey"
@@ -5916,13 +6284,18 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
   /v3/stores/{store_id}/public/auth/otp/verify:
     post:
       tags:
         - Customer Auth
       operationId: verifyCustomerOtp
       summary: Verify a customer login OTP
-      description: "Public storefront endpoint. A successful OTP verification returns customer JWT tokens."
+      description: >
+        Public storefront endpoint. A successful OTP verification returns customer JWT tokens.
+        Each customer email code can be used once and expires after five minutes.
+        After three unsuccessful attempts the customer must request a new code.
       parameters:
         - $ref: "#/components/parameters/StoreId"
         - $ref: "#/components/parameters/StorefrontPublicApiKey"
@@ -5935,6 +6308,8 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
   /v3/stores/{store_id}/public/auth/jwt/refresh:
     post:
       tags:
@@ -5990,6 +6365,9 @@ paths:
         `http(s)://<allowed-storefront-host>/reset-password?token=<reset-token>`.
         Calls without an `Origin` header fall back to the hosted storefront
         custom domain and use the same `/reset-password?token=...` path.
+        The same empty success response is returned for unknown addresses and
+        suppressed repeat requests. Each customer account can receive one
+        link per minute and up to five links in a rolling hour per store.
       parameters:
         - $ref: "#/components/parameters/StoreId"
         - $ref: "#/components/parameters/StorefrontPublicApiKey"
@@ -6000,6 +6378,8 @@ paths:
           $ref: "#/components/responses/NoContentResponse"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
   /v3/stores/{store_id}/public/auth/save-password:
     post:
       tags:
@@ -17368,6 +17748,45 @@ components:
           schema:
             $ref: "#/components/schemas/BundlePriceOptionExtendedRelation"
   schemas:
+    LandingPagePhoneVerification:
+      type: "object"
+      required:
+        - "verification_status"
+      properties:
+        page_id: &a2
+          type: "integer"
+        current_page_display_id:
+          type: "integer"
+          nullable: true
+        phone_number:
+          type: "string"
+          nullable: true
+        verification_required: &a1
+          type: "boolean"
+        is_verified: *a1
+        verification_status:
+          type: "string"
+          enum:
+            - "verified"
+            - "unverified"
+            - "not_required"
+            - "pending_otp"
+            - "pending_reverse_otp"
+        expires_at:
+          type: "string"
+          format: "date-time"
+          nullable: true
+        verification_token:
+          type: "string"
+          nullable: true
+        wa_redirect_url:
+          type: "string"
+          format: "uri"
+          nullable: true
+        quota_limit: *a2
+        quota_usage: *a2
+        volt_charged: *a1
+        volt_cost: *a2
     SendEmail:
       type: object
       additionalProperties: false
@@ -17611,6 +18030,47 @@ components:
         inserted_at: &a2
           type: string
         updated_at: *a2
+    HostedAppUsageCounter:
+      type: object
+      required: [used, free, billable]
+      properties:
+        used: { type: integer, format: int64, minimum: 0 }
+        free: { type: integer, format: int64, minimum: 0, description: Full included allowance in this meter's units. }
+        billable: { type: integer, format: int64, minimum: 0, description: Usage above the allowance in this meter's units. }
+    HostedAppMonthlyUsage:
+      type: object
+      required: [project_id, name, archived, volt_charged, charges, usage]
+      properties:
+        project_id: { type: string, format: uuid }
+        name: { type: string }
+        archived: { type: boolean }
+        volt_charged: { type: integer, minimum: 0, description: Whole Volt charged for this project in the requested month. }
+        charges:
+          type: array
+          description: UTC usage days with a positive hosting debit, newest first. Each debit is the increase in the project's rounded cumulative total.
+          items:
+            type: object
+            required: [day, volt_charged]
+            properties:
+              day: { type: string, format: date }
+              volt_charged: { type: integer, minimum: 1 }
+        usage:
+          type: object
+          description: Request and write totals are monthly. Database writes count rows. Storage meters use bytes on the latest reported day.
+          required: [requests, database_writes, database_hours, database_storage_bytes, file_storage_bytes]
+          properties:
+            requests: { $ref: "#/components/schemas/HostedAppUsageCounter" }
+            database_writes: { $ref: "#/components/schemas/HostedAppUsageCounter" }
+            database_hours:
+              type: object
+              description: Monthly active Durable Object hours, rounded to two decimal places.
+              required: [used, free, billable]
+              properties:
+                used: { type: number, minimum: 0 }
+                free: { type: number, minimum: 0 }
+                billable: { type: number, minimum: 0 }
+            database_storage_bytes: { $ref: "#/components/schemas/HostedAppUsageCounter" }
+            file_storage_bytes: { $ref: "#/components/schemas/HostedAppUsageCounter" }
     HostedApp:
       type: object
       properties:
@@ -18397,7 +18857,11 @@ components:
           $ref: "#/components/schemas/CurrentBusinessUserRole"
         metadata:
           type: object
-          additionalProperties: true
+          additionalProperties: false
+          properties:
+            dashboard_menu_preferences:
+              type: object
+              additionalProperties: true
     BusinessUserCollectionResponseBody:
       type: object
       additionalProperties: false
@@ -20227,19 +20691,22 @@ components:
       additionalProperties: false
     BusinessStoreUser:
       type: object
-      additionalProperties: true
+      description: Pending invitations omit account ID and avatar and use the invited address for the display name.
+      additionalProperties: false
       properties:
         id:
           type: integer
         fullname:
           type: string
+          nullable: true
         email:
+          description: Address supplied for this invitation. Null when the original address is unavailable.
           type: string
           format: email
-        phone:
-          type: string
+          nullable: true
         avatar:
           type: string
+          nullable: true
     BusinessStoreRole:
       type: object
       additionalProperties: true
@@ -20250,7 +20717,7 @@ components:
           type: string
     BusinessStoreBusinessUser:
       type: object
-      additionalProperties: true
+      additionalProperties: false
       properties:
         id:
           type: integer
@@ -20258,8 +20725,12 @@ components:
           $ref: "#/components/schemas/BusinessStoreUser"
         role:
           $ref: "#/components/schemas/BusinessStoreRole"
+        is_owner:
+          type: boolean
         business_phone:
+          description: Business contact number. Omitted for pending invitations.
           type: string
+          nullable: true
     BusinessStoreSalesPerson:
       type: object
       additionalProperties: false
@@ -21798,13 +22269,16 @@ components:
         redirect_uri:
           type: string
           format: uri
-          description: Redirect URI used on the authorization request.
+          description: Optional. Must exactly match the authorization redirect URI when supplied.
         code_verifier:
           type: string
+          minLength: 43
+          maxLength: 128
+          pattern: '^[A-Za-z0-9._~-]+$'
           description:
             PKCE code verifier, required for every authorization-code exchange.
             Must be 43 to 128 unreserved characters and match the S256 code
-            challenge sent during authorization.
+            challenge sent during authorization (43 unpadded base64url characters).
         refresh_token:
           type: string
           description: Refresh token, required for `refresh_token`.
@@ -27605,9 +28079,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         dropshipper_name:
@@ -27747,9 +28218,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         payment_account_number:
@@ -28583,9 +29051,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         cogs:
@@ -28858,9 +29323,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         handler:
@@ -28882,9 +29344,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         payment_account_number:
@@ -31245,9 +31704,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         custom_domains:
@@ -31349,9 +31805,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         name:
@@ -32066,9 +32519,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         rich_description:
@@ -32127,9 +32577,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         item_type:
@@ -34018,9 +34465,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         custom_id:
@@ -34067,9 +34511,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         name:
@@ -34591,9 +35032,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         custom_id:
@@ -34647,9 +35085,6 @@ components:
             id:
               description: User ID
               type: integer
-            phone:
-              description: User phone number
-              type: string
           title: UserSimple
           type: object
         meta_thumbnail:
