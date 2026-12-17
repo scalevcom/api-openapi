@@ -28,6 +28,11 @@ info:
     requests are rate-limited per API key or OAuth installation. Rate-limit
     metadata is returned in `X-Ratelimit-*` headers, and `429` responses may be
     plain text.
+
+    Business OAuth requests require both the granted scope and the authorizing
+    member's current permission for that action in the selected business.
+    A missing permission returns 403 with `insufficient_scope`. Losing membership
+    or permission to authorize apps removes access to that business.
   license:
     name: Proprietary
 servers:
@@ -41,7 +46,12 @@ tags:
       url: https://dev.scalev.com/docs/send-transactional-email
       description: Send, simulate and track transactional email.
   - name: Apps
-    description: Projects, deployments, releases, monitoring and server-side secrets for hosted Preview and Production.
+    description: >-
+      Projects, deployments, releases, monitoring and server-side secrets for
+      hosted Preview and Production. Each action requires the corresponding Apps
+      permission in the selected business. For OAuth tokens and API keys, the
+      credential and the current role of the member who authorized the app or
+      created the key must both allow the action.
     externalDocs:
       description: Deploy and manage an app
       url: https://dev.scalev.com/docs/deploy-a-hosted-app
@@ -415,7 +425,8 @@ paths:
       operationId: listHostedApps
       summary: List Apps projects
       description: |
-        Lists pilot projects owned by this business.
+        Lists projects belonging to this business. The authorizing member or
+        API key creator must have `hosted_app:list` in this business.
 
         Using a restricted API key supplied through the SCALEV_API_KEY environment variable, run
 
@@ -445,7 +456,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: Apps access, member permission or required scope missing
         "404":
           description: Project or deployment unavailable
     post:
@@ -477,7 +488,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
+          description: "Apps access, member permission or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -586,7 +597,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: "Owner access, Apps pilot or required scope missing (`insufficient_scope` when changing `auto_preview` without `hosted_app:deploy`), or `apps_not_allowed` when the business is below the Basic plan."
+          description: "Apps access, member permission or required scope missing (`insufficient_scope` when changing `auto_preview` without `hosted_app:deploy`), or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -642,7 +653,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: Apps access, member permission or required scope missing
         "404":
           description: Project or deployment unavailable
   /v3/hosted-apps/{id}/git:
@@ -682,7 +693,7 @@ paths:
                   refresh_required: { type: boolean }
                   sync_status: { type: string, enum: [disconnected, connecting, connected, failed], description: "GitHub connection state. `disconnected` when no repository is linked." }
                   verified_commit: { type: string, nullable: true, description: "Last synced commit of the connected GitHub branch, otherwise the head of `main` on the Scalev remote. Null before the first commit." }
-        "403": { description: "Owner access, Apps pilot or required scope missing" }
+        "403": { description: "Apps access, member permission or required scope missing" }
         "404": { description: Project unavailable }
         "503": { description: "`ai_builder_runtime_unavailable`: the Git source could not be read. Retry later." }
   /v3/hosted-apps/{id}/git/credentials:
@@ -716,7 +727,7 @@ paths:
                   username: { type: string, enum: [scalev] }
                   password: { type: string, format: password }
                   expires_in: { type: integer, example: 600, description: Credential lifetime in seconds. }
-        "403": { description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
+        "403": { description: "Apps access, member permission or required scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: Project unavailable }
         "503": { description: "`ai_builder_runtime_unavailable`: the credential could not be issued. Retry later." }
   /v3/hosted-apps/{id}/secrets:
@@ -727,7 +738,7 @@ paths:
       tags: [Apps]
       summary: List secret names and configuration status
       description: |
-        Returns names and configuration status only. Owners can manage values in the project Settings → Secrets.
+        Returns names and configuration status only. Members with write permission can manage values in the project Settings → Secrets.
 
         With the latest Scalev CLI, run
 
@@ -757,7 +768,7 @@ paths:
                         status: { type: string, enum: [configured, creating, deleting, retry_preview, retry_production, retry_preview_production] }
                   is_paginated: { type: boolean, enum: [false] }
         "400": { description: Invalid name or values. }
-        "403": { description: Owner access or explicit scope missing. }
+        "403": { description: Member permission or explicit scope missing. }
         "404": { description: Project or key unavailable. }
         "409": { description: Key already exists. }
         "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
@@ -770,7 +781,7 @@ paths:
       tags: [Apps]
       summary: Add a key to Preview and Production
       description: |
-        Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
+        The member must have the stated permissions and the credential must explicitly include those scopes. Values are write-only. Reserved platform binding names are rejected.
 
         With the latest Scalev CLI, create the pair with two hidden prompts. Use `--same` instead to enter one value for both.
 
@@ -801,7 +812,7 @@ paths:
       responses:
         "204": { description: Change confirmed. }
         "400": { description: Invalid name or values. }
-        "403": { description: "Owner access or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
+        "403": { description: "Member permission or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: Project or key unavailable. }
         "409": { description: Key already exists. }
         "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
@@ -810,7 +821,7 @@ paths:
       tags: [Apps]
       summary: Delete a key from Preview and Production
       description: |
-        Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
+        The member must have the stated permissions and the credential must explicitly include those scopes. Values are write-only. Reserved platform binding names are rejected.
 
         With the latest Scalev CLI, confirm the name when prompted to delete it from both environments.
 
@@ -824,7 +835,7 @@ paths:
       responses:
         "204": { description: Change confirmed. }
         "400": { description: Invalid name or values. }
-        "403": { description: Owner access or explicit scope missing. }
+        "403": { description: Member permission or explicit scope missing. }
         "404": { description: Project or key unavailable. }
         "409": { description: Key already exists. }
         "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
@@ -837,7 +848,7 @@ paths:
       tags: [Apps]
       summary: Replace both environment values
       description: |
-        Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
+        The member must have the stated permissions and the credential must explicitly include those scopes. Values are write-only. Reserved platform binding names are rejected.
 
         With the latest Scalev CLI, run
 
@@ -868,7 +879,7 @@ paths:
       responses:
         "204": { description: Change confirmed. }
         "400": { description: Invalid name or values. }
-        "403": { description: "Owner access or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
+        "403": { description: "Member permission or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: Project or key unavailable. }
         "409": { description: Key already exists. }
         "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
@@ -881,7 +892,7 @@ paths:
       tags: [Apps]
       summary: Replace the Preview value
       description: |
-        Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
+        The member must have the stated permissions and the credential must explicitly include those scopes. Values are write-only. Reserved platform binding names are rejected.
 
         With the latest Scalev CLI, run
 
@@ -905,7 +916,7 @@ paths:
       responses:
         "204": { description: Change confirmed. }
         "400": { description: Invalid name or values. }
-        "403": { description: "Owner access or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
+        "403": { description: "Member permission or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: Project or key unavailable. }
         "409": { description: Key already exists. }
         "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
@@ -918,7 +929,7 @@ paths:
       tags: [Apps]
       summary: Replace the Production value
       description: |
-        Owner access and the stated machine scopes are required. Values are write-only. Reserved platform binding names are rejected.
+        The member must have the stated permissions and the credential must explicitly include those scopes. Values are write-only. Reserved platform binding names are rejected.
 
         With the latest Scalev CLI, run
 
@@ -942,7 +953,7 @@ paths:
       responses:
         "204": { description: Change confirmed. }
         "400": { description: Invalid name or values. }
-        "403": { description: "Owner access or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
+        "403": { description: "Member permission or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: Project or key unavailable. }
         "409": { description: Key already exists. }
         "503": { description: Change unconfirmed. Inspect status and retry the indicated environment. }
@@ -1010,7 +1021,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: Apps access, member permission or required scope missing
         "404":
           description: Project or deployment unavailable
   /v3/hosted-apps/{id}/artifacts:
@@ -1055,7 +1066,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
+          description: "Apps access, member permission or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project or deployment unavailable
       requestBody:
@@ -1127,7 +1138,7 @@ paths:
                   token: {type: string}
                   expires_at: {type: string, format: date-time}
         "400": {description: Invalid file metadata}
-        "403": {description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."}
+        "403": {description: "Apps access, member permission or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."}
         "404": {description: Project unavailable}
         "503": {description: "`ai_builder_runtime_unavailable`: file storage is unavailable. Retry later."}
   /v3/hosted-apps/{id}/files/copy-to-production:
@@ -1175,7 +1186,7 @@ paths:
                   content_type: {type: string}
                   environment: {type: string, enum: [production]}
         "400": {description: Invalid file key}
-        "403": {description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."}
+        "403": {description: "Apps access, member permission or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."}
         "404": {description: Project or Preview file unavailable}
         "409": {description: The Preview file changed since it was uploaded}
         "503": {description: "`ai_builder_runtime_unavailable`: file storage is unavailable. Retry later."}
@@ -1243,7 +1254,7 @@ paths:
         "400":
           description: Invalid digest, size or project source
         "403":
-          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
+          description: "Apps access, member permission or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project unavailable
         "503":
@@ -1289,7 +1300,7 @@ paths:
         "400":
           description: Invalid or expired permission, missing object or invalid artifact
         "403":
-          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
+          description: "Apps access, member permission or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project unavailable
         "503":
@@ -1356,7 +1367,7 @@ paths:
                     type: "string"
                     format: "date-time"
         "403":
-          description: "Owner access, Apps pilot or required scope missing"
+          description: "Apps access, member permission or required scope missing"
         "404":
           description: "Project unavailable or archived"
         "503":
@@ -1418,7 +1429,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: Apps access, member permission or required scope missing
         "404":
           description: Project or deployment unavailable
   /v3/hosted-apps/{id}/versions:
@@ -1475,7 +1486,7 @@ paths:
         "400":
           description: Invalid limit or cursor
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: Apps access, member permission or required scope missing
         "404":
           description: Project unavailable
         "503":
@@ -1487,7 +1498,9 @@ paths:
       operationId: deployHostedPreview
       summary: Update Preview
       description: |
-        Capture the editor snapshot or select the uploaded CLI artifact. Set publish to promote
+        Capture the editor snapshot or select the uploaded CLI artifact. Set `publish` to promote a successful Preview.
+
+        The member deploying through the CLI must have `hosted_app:deploy` in this business. OAuth and API keys must also allow deployment.
 
         To build an earlier version, pass its `commit` from List versions. It must be on the published history of the default branch, otherwise the request fails with `422 unknown_commit` and nothing is queued. Without `commit` or `artifact_id`, Preview builds the head of the default branch.
 
@@ -1516,7 +1529,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
+          description: "Apps access, member permission or required scope missing, or `apps_not_allowed` when the business is below the Basic plan."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -1578,7 +1591,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` for publish and rollback when the business is below the Basic plan. Unpublish stays available."
+          description: "Apps access, member permission or required scope missing, or `apps_not_allowed` for publish and rollback when the business is below the Basic plan. Unpublish stays available."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -1644,7 +1657,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: Apps access, member permission or required scope missing
         "404":
           description: Project or deployment unavailable
   /v3/hosted-apps/{id}/deployments/{deployment_id}/retry:
@@ -1685,7 +1698,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: "Owner access, Apps pilot or required scope missing, or `apps_not_allowed` for publish and rollback when the business is below the Basic plan. Unpublish stays available."
+          description: "Apps access, member permission or required scope missing, or `apps_not_allowed` for publish and rollback when the business is below the Basic plan. Unpublish stays available."
         "404":
           description: Project or deployment unavailable
         "409":
@@ -1933,7 +1946,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: Apps access, member permission or required scope missing
         "404":
           description: Project or deployment unavailable
   /v3/hosted-apps/{id}/environments/{env}/metrics:
@@ -1999,7 +2012,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: Apps access, member permission or required scope missing
         "404":
           description: Project or deployment unavailable
   /v3/hosted-apps/{id}/environments/{env}/logs:
@@ -2064,7 +2077,7 @@ paths:
         "400":
           description: Invalid parameters
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: Apps access, member permission or required scope missing
         "404":
           description: Project or deployment unavailable
   /v3/hosted-apps/{id}/environments/{env}/logs/live:
@@ -2119,7 +2132,7 @@ paths:
         "401":
           description: Authentication required
         "403":
-          description: Owner access, Apps pilot or required scope missing
+          description: Apps access, member permission or required scope missing
         "404":
           description: Project or deployment unavailable
   /v3/me:
@@ -2131,7 +2144,9 @@ paths:
       description:
         Returns token-level identity for the bearer token. OAuth responses
         include the user, OAuth application, and active connected business
-        installations for the token. If no active connected business remains,
+        installations whose authorizing member can still authorize apps.
+        Each business lists only the scopes its current role and grant allow.
+        If no eligible connected business remains,
         the endpoint returns `403` without identity data. Business-scoped API
         requests still resolve one selected business installation per request.
       security:
@@ -2241,11 +2256,11 @@ paths:
       summary: Accept current business invitation
       description:
         Accepts the selected pending business membership for the authenticated
-        caller and returns the verified business-user record.
+        caller and returns the verified business-user record. Pending memberships
+        cannot authorize OAuth access.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-        - scalevOAuth: []
       requestBody:
         $ref: "#/components/requestBodies/AcceptBusinessInvitationRequestBody"
       responses:
@@ -2264,11 +2279,11 @@ paths:
       operationId: denyBusinessInvitation
       summary: Deny current business invitation
       description: Deletes the authenticated caller's selected pending business
-        membership. Already accepted memberships cannot be denied.
+        membership. Already accepted memberships cannot be denied. Pending
+        memberships cannot authorize OAuth access.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-        - scalevOAuth: []
       responses:
         "204":
           $ref: "#/components/responses/NoContentResponse"
@@ -3914,14 +3929,19 @@ paths:
         registrations with `token_endpoint_auth_method=none` omit
         `client_secret`. Every authorization-code exchange must send a
         `code_verifier` that matches the S256 code challenge from the
-        authorization request. Codes are single-use. A registered client's
-        permissions are limited to the scopes approved for that client that
+        authorization request. Codes are single-use. Consent and code exchange
+        require `app:authorize` and every approved permission in every selected
+        business. Exchange fails with `invalid_grant` if access has changed.
+        New tokens bind each business to its approving member. If a different
+        member reconnects, those tokens lose access to that business.
+        A registered client's permissions are limited to the scopes approved for that client that
         are still enabled on each installation. Refresh preserves this limit.
         Older registered clients refresh normally. Where several approvals
         could apply, only their shared permissions carry forward. Without a
         matching approval, identity and refresh remain available with no
         scoped permissions.
-        Refresh includes only active, enabled installations. Other connected
+        Refresh includes only active, enabled installations where the authorizer
+        remains an eligible member with `app:authorize`. Other connected
         businesses remain usable if one is revoked or disabled. Refresh returns
         `invalid_grant` when none remain.
       requestBody:
@@ -3954,7 +3974,8 @@ paths:
       description: >-
         No OAuth installation scope. OAuth flow endpoint. Returns
         `active: true` while at least one business in the token still has an
-        active, enabled installation. `scopes` combines the scopes of those
+        active, enabled installation with an eligible authorizing member.
+        `scopes` combines the effective scopes across those
         businesses, and `authorized_business_ids` lists every business the
         token was issued for. Returns `active: false` when no such business
         remains.
