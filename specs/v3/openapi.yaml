@@ -523,14 +523,20 @@ paths:
     get:
       operationId: getHostedAppsUsage
       tags: [Apps]
-      summary: Read monthly Apps hosting usage and Volt charges
+      summary: Read Apps hosting rates, monthly usage and Volt charges
       description: |
         Read hosting usage for all apps in the selected business with `hosted_app:read`.
         Find each app by `app_id` in the `apps` array. Hosted Preview and Production
         share the app’s allowances. Monthly counters
         accumulate over completed UTC days. Storage reflects the latest measured day in the
-        month. The current day may be missing until the next day. This report excludes
-        Apps AI editing costs and doesn't return prices or exchange rates.
+        month. Scalev processes the current day after it ends. Apps AI editing is billed separately.
+
+        `current_prices` gives the current Volt rates for usage above each allowance, even
+        when you request an earlier month. Rates can change daily. Read `volt` as an exact
+        decimal string for `per` units. Scalev bills requests and writes proportionally,
+        database time by the hour and excess storage by the day's share of a GB-month
+        (1 GB = 1,000,000,000 bytes). For actual deductions use `volt_charged` and `charges`.
+        To see the current rates in the CLI, run `scalev apps usage --json | jq '.current_prices'`.
 
         For example, with a restricted API key in `SCALEV_API_KEY`, run
 
@@ -560,11 +566,28 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [month, volt_charged, suspended, apps, projects]
+                required: [month, volt_charged, suspended, current_prices, apps, projects]
                 properties:
                   month: { type: string, example: "2026-11" }
                   volt_charged: { type: integer, minimum: 0, description: Whole Volt deducted for hosting across the business this month. }
                   suspended: { type: boolean, description: Current business suspension state even when requesting a previous month. }
+                  current_prices:
+                    type: object
+                    nullable: true
+                    description: Current Volt rates for all apps. A null value indicates that rates are temporarily unavailable.
+                    required: [requests, database_writes, database_hours, database_storage_bytes, file_storage_bytes]
+                    properties:
+                      requests: { $ref: "#/components/schemas/HostedAppUnitPrice" }
+                      database_writes: { $ref: "#/components/schemas/HostedAppUnitPrice" }
+                      database_hours: { $ref: "#/components/schemas/HostedAppUnitPrice" }
+                      database_storage_bytes: { $ref: "#/components/schemas/HostedAppUnitPrice" }
+                      file_storage_bytes: { $ref: "#/components/schemas/HostedAppUnitPrice" }
+                    example:
+                      requests: { volt: "40", per: 1000, unit: request }
+                      database_writes: { volt: "32", per: 1000, unit: row }
+                      database_hours: { volt: "184.32", per: 1, unit: hour }
+                      database_storage_bytes: { volt: "6400", per: 1, unit: gb_month }
+                      file_storage_bytes: { volt: "480", per: 1, unit: gb_month }
                   projects:
                     type: array
                     deprecated: true
@@ -18085,6 +18108,22 @@ components:
         inserted_at: &a2
           type: string
         updated_at: *a2
+    HostedAppUnitPrice:
+      type: object
+      required: [volt, per, unit]
+      properties:
+        volt:
+          type: string
+          pattern: '^[0-9]+(\.[0-9]+)?$'
+          description: Exact Volt price for the specified number of units above the free allowance.
+        per:
+          type: integer
+          minimum: 1
+          description: Number of units in this quote. Partial quantities are billed proportionally.
+        unit:
+          type: string
+          enum: [request, row, hour, gb_month]
+          description: A request, a row written, an hour of database time, or one decimal GB stored for a month.
     HostedAppUsageCounter:
       type: object
       required: [used, free, billable]
