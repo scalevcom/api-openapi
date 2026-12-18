@@ -532,7 +532,8 @@ paths:
         month. Scalev processes the current day after it ends. Apps AI editing is billed separately.
 
         `current_prices` gives the current Volt rates for usage above each allowance, even
-        when you request an earlier month. Rates can change daily. Read `volt` as an exact
+        when you request an earlier month. Prices can change daily with the USD/IDR exchange rate.
+        Read `volt` as an exact
         decimal string for `per` units. Scalev bills requests and writes proportionally,
         database time by the hour and excess storage by the day's share of a GB-month
         (1 GB = 1,000,000,000 bytes). For actual deductions use `volt_charged` and `charges`.
