@@ -863,7 +863,13 @@ paths:
                     production: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
       responses:
         "204": { description: Change confirmed. }
-        "400": { description: Invalid name or values. }
+        "400":
+          description: >-
+            For `invalid_secret_name`, use 1 to 64 uppercase letters, digits, or underscores, starting with a letter.
+            For `secret_name_reserved`, choose a name such as `ORDER_KEY`.
+            Scalev reserves the `SCALEV_` prefix and the names `AI`, `APP`, `ASSETS`, `EMAIL`, `FILES`, and `VIBE_APP`.
+            For `secret_name_unavailable`, choose a name distinct from the app’s bindings.
+            Invalid values also return 400.
         "403": { description: "Member permission or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: App or key unavailable. }
         "409": { description: Key already exists. }
@@ -886,7 +892,11 @@ paths:
         - scalevOAuth: [hosted_app:secrets:preview:write, hosted_app:secrets:production:write]
       responses:
         "204": { description: Change confirmed. }
-        "400": { description: Invalid name or values. }
+        "400":
+          description: >-
+            For `invalid_secret_name`, use 1 to 64 uppercase letters, digits, or underscores, starting with a letter.
+            For `secret_name_reserved`, select an existing secret from the app’s list.
+            Scalev reserves the `SCALEV_` prefix.
         "403": { description: Member permission or explicit scope missing. }
         "404": { description: App or key unavailable. }
         "409": { description: Key already exists. }
@@ -930,7 +940,13 @@ paths:
                     production: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
       responses:
         "204": { description: Change confirmed. }
-        "400": { description: Invalid name or values. }
+        "400":
+          description: >-
+            For `invalid_secret_name`, use 1 to 64 uppercase letters, digits, or underscores, starting with a letter.
+            For `secret_name_reserved`, choose a name such as `ORDER_KEY`.
+            Scalev reserves the `SCALEV_` prefix and the names `AI`, `APP`, `ASSETS`, `EMAIL`, `FILES`, and `VIBE_APP`.
+            For `secret_name_unavailable`, choose a name distinct from the app’s bindings.
+            Invalid values also return 400.
         "403": { description: "Member permission or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: App or key unavailable. }
         "409": { description: Key already exists. }
@@ -967,7 +983,13 @@ paths:
                 preview: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
       responses:
         "204": { description: Change confirmed. }
-        "400": { description: Invalid name or values. }
+        "400":
+          description: >-
+            For `invalid_secret_name`, use 1 to 64 uppercase letters, digits, or underscores, starting with a letter.
+            For `secret_name_reserved`, choose a name such as `ORDER_KEY`.
+            Scalev reserves the `SCALEV_` prefix and the names `AI`, `APP`, `ASSETS`, `EMAIL`, `FILES`, and `VIBE_APP`.
+            For `secret_name_unavailable`, choose a name distinct from the app’s bindings.
+            Invalid values also return 400.
         "403": { description: "Member permission or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: App or key unavailable. }
         "409": { description: Key already exists. }
@@ -1004,7 +1026,13 @@ paths:
                 production: { type: string, format: password, writeOnly: true, minLength: 1, description: Up to 5120 UTF-8 bytes. }
       responses:
         "204": { description: Change confirmed. }
-        "400": { description: Invalid name or values. }
+        "400":
+          description: >-
+            For `invalid_secret_name`, use 1 to 64 uppercase letters, digits, or underscores, starting with a letter.
+            For `secret_name_reserved`, choose a name such as `ORDER_KEY`.
+            Scalev reserves the `SCALEV_` prefix and the names `AI`, `APP`, `ASSETS`, `EMAIL`, `FILES`, and `VIBE_APP`.
+            For `secret_name_unavailable`, choose a name distinct from the app’s bindings.
+            Invalid values also return 400.
         "403": { description: "Member permission or explicit scope missing, or `apps_not_allowed` when the business is below the Basic plan." }
         "404": { description: App or key unavailable. }
         "409": { description: Key already exists. }
