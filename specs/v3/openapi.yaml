@@ -11,6 +11,11 @@ info:
 
     This specification intentionally documents only the `/v3` namespace.
 
+    Scalev removes HTML markup from plain-text fields such as names, titles
+    and tags. For example, `<b>Sample</b>` is saved as `Sample`. The cleaned
+    text must still meet the field's requirements. Use fields such as product
+    `rich_description` for formatted content.
+
     Store-derived public storefront routes under
     `/v3/stores/{store_id}/public/*` require
     `X-Scalev-Storefront-Api-Key`, except checkout-journey routes, which
@@ -9637,8 +9642,8 @@ paths:
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
       description:
-        "Requires the `product:create` scope. Creates a new product with
-        the provided data."
+        "Requires the `product:create` scope. Scalev strips HTML from product names.
+        Use `rich_description` for formatted HTML."
   /v3/products/simplified:
     get:
       tags:
@@ -9946,8 +9951,8 @@ paths:
         "404":
           $ref: "#/components/responses/NotFoundResponse"
       description:
-        "Requires the `product:update` scope. Updates the details of a
-        product. Variant creation, updates, and deletion must use the dedicated
+        "Requires the `product:update` scope. Scalev strips HTML from product names.
+        Use `rich_description` for formatted HTML. Variant creation, updates, and deletion must use the dedicated
         variant endpoints. Product update may change `is_multiple` only through
         guarded single-active-variant transitions: true to false clears product
         option names and active variant option values; false to true requires
@@ -11176,7 +11181,9 @@ paths:
         - Business Products
       operationId: createCourseContent
       summary: Create a course content item
-      description: "Requires the `product:update` scope."
+      description: >-
+        Requires the `product:update` scope. Use `text` for formatted lesson
+        content, including HTML. Keep titles and task labels in plain text.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -11244,7 +11251,11 @@ paths:
         - Business Products
       operationId: updateCourseContent
       summary: Update a course content item
-      description: "Requires the `product:update` scope. Send `is_discussion_active` or `is_email_notification_active` as `true`, `false`, or `null`; `null` resets the module to the variant-level default."
+      description: >-
+        Requires the `product:update` scope. Use `text` for formatted lesson
+        content, including HTML. Keep titles and task labels in plain text.
+        Set `is_discussion_active` and `is_email_notification_active` with
+        boolean values. Omit either flag to keep its current value.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -12052,7 +12063,7 @@ paths:
         - Business Customers
       operationId: createBusinessCustomer
       summary: Create a business customer
-      description: "Requires the `customer:create` scope."
+      description: "Requires the `customer:create` scope. Scalev strips HTML from customer names and tags before saving them."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -12148,7 +12159,7 @@ paths:
         - Business Customers
       operationId: updateBusinessCustomer
       summary: Update a business customer
-      description: "Requires the `customer:update` scope."
+      description: "Requires the `customer:update` scope. Scalev strips HTML from customer names and tags before saving them."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -12173,7 +12184,7 @@ paths:
         - Business Customers
       operationId: updateBusinessCustomerTags
       summary: Update tags on a business customer
-      description: "Requires the `customer:update` scope."
+      description: "Requires the `customer:update` scope. Scalev strips HTML from tags before saving them."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -19299,6 +19310,7 @@ components:
           default: ""
         description:
           type: string
+          description: Supports sanitized HTML formatting. Keep the offer title in plain text.
           maxLength: 5000
           default: ""
         images:
