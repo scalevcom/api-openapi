@@ -11180,7 +11180,9 @@ paths:
         - Business Products
       operationId: createCourseContent
       summary: Create a course content item
-      description: "Requires the `product:update` scope."
+      description: >-
+        Requires the `product:update` scope. Use `text` for formatted lesson
+        content, including HTML. Keep titles and task labels in plain text.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -11248,7 +11250,11 @@ paths:
         - Business Products
       operationId: updateCourseContent
       summary: Update a course content item
-      description: "Requires the `product:update` scope. Send `is_discussion_active` or `is_email_notification_active` as `true`, `false`, or `null`; `null` resets the module to the variant-level default."
+      description: >-
+        Requires the `product:update` scope. Use `text` for formatted lesson
+        content, including HTML. Keep titles and task labels in plain text.
+        Set `is_discussion_active` and `is_email_notification_active` with
+        boolean values. Omit either flag to keep its current value.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -19303,6 +19309,7 @@ components:
           default: ""
         description:
           type: string
+          description: Supports sanitized HTML formatting. Keep the offer title in plain text.
           maxLength: 5000
           default: ""
         images:
