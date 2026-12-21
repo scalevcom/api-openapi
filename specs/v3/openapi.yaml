@@ -11,6 +11,10 @@ info:
 
     This specification intentionally documents only the `/v3` namespace.
 
+    Send names, titles, tags and other plain-text fields as text. HTML markup
+    in these fields returns a validation error. Use fields that explicitly
+    support HTML, such as product `rich_description`, for formatted content.
+
     Store-derived public storefront routes under
     `/v3/stores/{store_id}/public/*` require
     `X-Scalev-Storefront-Api-Key`, except checkout-journey routes, which
@@ -9637,8 +9641,8 @@ paths:
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
       description:
-        "Requires the `product:create` scope. Creates a new product with
-        the provided data."
+        "Requires the `product:create` scope. Use plain text for product names and
+        `rich_description` for formatted HTML."
   /v3/products/simplified:
     get:
       tags:
@@ -9946,8 +9950,8 @@ paths:
         "404":
           $ref: "#/components/responses/NotFoundResponse"
       description:
-        "Requires the `product:update` scope. Updates the details of a
-        product. Variant creation, updates, and deletion must use the dedicated
+        "Requires the `product:update` scope. Use plain text for product names and
+        `rich_description` for formatted HTML. Variant creation, updates, and deletion must use the dedicated
         variant endpoints. Product update may change `is_multiple` only through
         guarded single-active-variant transitions: true to false clears product
         option names and active variant option values; false to true requires
@@ -12052,7 +12056,7 @@ paths:
         - Business Customers
       operationId: createBusinessCustomer
       summary: Create a business customer
-      description: "Requires the `customer:create` scope."
+      description: "Requires the `customer:create` scope. Supply customer names and tags as plain text."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -12148,7 +12152,7 @@ paths:
         - Business Customers
       operationId: updateBusinessCustomer
       summary: Update a business customer
-      description: "Requires the `customer:update` scope."
+      description: "Requires the `customer:update` scope. Supply customer names and tags as plain text."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -12173,7 +12177,7 @@ paths:
         - Business Customers
       operationId: updateBusinessCustomerTags
       summary: Update tags on a business customer
-      description: "Requires the `customer:update` scope."
+      description: "Requires the `customer:update` scope. Supply tags as plain text."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
