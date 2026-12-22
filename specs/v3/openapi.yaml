@@ -1995,6 +1995,10 @@ paths:
       description: |
         Latest public DNS and HTTPS check, serving identity and signed readiness result.
 
+        A custom domain that redirects the probe to Cloudflare Access reports
+        `protected` with reason `cloudflare_access`. Sign in to check the app.
+        Only a valid signed readiness response reports `healthy`.
+
         From the linked app directory, run
 
         ```sh
@@ -17884,11 +17888,14 @@ components:
       properties:
         status:
           type: string
-          description: "`disabled` means Production is published but both of its addresses are off."
+          description: |
+            `disabled` means Production is published but both of its addresses are off.
+            `protected` means a login challenge prevented the probe from verifying readiness.
           enum:
             - unpublished
             - disabled
             - pending
+            - protected
             - healthy
             - unreachable
             - incident
