@@ -782,6 +782,178 @@ paths:
         "403": { description: "Apps access, member permission or required scope missing, or `apps_not_allowed` when the business is below the Lite plan." }
         "404": { description: App unavailable }
         "503": { description: "`ai_builder_runtime_unavailable`: the credential could not be issued. Retry later." }
+  /v3/hosted-apps/{id}/variables:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listHostedAppVariables
+      tags: [Apps]
+      summary: List readable app variables
+      description: |
+        Values are readable strings. Store and variant values contain unique IDs. Use Secrets for credentials.
+        Each listed scope is required. A resource ID grants no additional permissions.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:secrets:read]
+      responses:
+        "200":
+          description: App variables and currently applied values.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, is_paginated]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, kind, revision, status]
+                      properties:
+                        name: { type: string }
+                        kind: { type: string, enum: [text, store, variant] }
+                        revision: { type: string, format: uuid }
+                        preview: { type: string }
+                        production: { type: string }
+                        status: { type: string, enum: [configured, creating, deleting, retry_preview, retry_production, retry_preview_production] }
+                  is_paginated: { type: boolean, enum: [false] }
+        "400": { description: Invalid name or values. }
+        "403": { description: The caller lacks a required permission. }
+        "404": { description: App or variable unavailable. }
+        "409": { description: Name conflict or stale revision. }
+        "503": { description: Refresh settings and retry the indicated environment. }
+  /v3/hosted-apps/{id}/variables/{name}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$' } }
+    put:
+      operationId: setHostedAppVariable
+      tags: [Apps]
+      summary: Set a shared variable or two environment values
+      description: |
+        Values are readable strings. Store and variant values contain unique IDs. Use Secrets for credentials.
+        Each listed scope is required. A resource ID grants no additional permissions.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:secrets:preview:write, hosted_app:secrets:production:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              oneOf:
+                - required: [shared]
+                  not:
+                    anyOf:
+                      - { properties: { preview: { type: string } }, required: [preview] }
+                      - { properties: { production: { type: string } }, required: [production] }
+                - required: [preview, production]
+                  not: { properties: { shared: { type: string } }, required: [shared] }
+              properties:
+                kind: { type: string, enum: [text, store, variant] }
+                revision: { type: string, format: uuid, description: Reject a stale update. }
+                preview: { type: string, minLength: 1, maxLength: 5120, description: Maximum 5120 UTF-8 bytes. }
+                production: { type: string, minLength: 1, maxLength: 5120, description: Maximum 5120 UTF-8 bytes. }
+                shared: { type: string, minLength: 1, maxLength: 5120, description: Maximum 5120 UTF-8 bytes. }
+      responses:
+        "204": { description: Settings updated. }
+        "400": { description: Invalid name or values. }
+        "403": { description: The caller lacks a required permission. }
+        "404": { description: App or variable unavailable. }
+        "409": { description: Name conflict or stale revision. }
+        "503": { description: Refresh settings and retry the indicated environment. }
+    delete:
+      operationId: deleteHostedAppVariable
+      tags: [Apps]
+      summary: Delete an app variable in both environments
+      description: |
+        Values are readable strings. Store and variant values contain unique IDs. Use Secrets for credentials.
+        Each listed scope is required. A resource ID grants no additional permissions.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:secrets:preview:write, hosted_app:secrets:production:write]
+      parameters:
+        - { name: If-Match, in: header, schema: { type: string, format: uuid }, description: The revision from the last read. }
+      responses:
+        "204": { description: Settings updated. }
+        "400": { description: Invalid name or values. }
+        "403": { description: The caller lacks a required permission. }
+        "404": { description: App or variable unavailable. }
+        "409": { description: Name conflict or stale revision. }
+        "503": { description: Refresh settings and retry the indicated environment. }
+  /v3/hosted-apps/{id}/variables/{name}/preview:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$' } }
+    put:
+      operationId: setHostedAppPreviewVariable
+      tags: [Apps]
+      summary: Update an existing Preview variable
+      description: |
+        Values are readable strings. Store and variant values contain unique IDs. Use Secrets for credentials.
+        Each listed scope is required. A resource ID grants no additional permissions.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:secrets:preview:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [preview]
+              properties:
+                kind: { type: string, enum: [text, store, variant] }
+                revision: { type: string, format: uuid, description: Reject a stale update. }
+                preview: { type: string, minLength: 1, maxLength: 5120, description: Maximum 5120 UTF-8 bytes. }
+      responses:
+        "204": { description: Settings updated. }
+        "400": { description: Invalid name or values. }
+        "403": { description: The caller lacks a required permission. }
+        "404": { description: App or variable unavailable. }
+        "409": { description: Name conflict or stale revision. }
+        "503": { description: Refresh settings and retry the indicated environment. }
+  /v3/hosted-apps/{id}/variables/{name}/production:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: name, in: path, required: true, schema: { type: string, pattern: '^[A-Z][A-Z0-9_]{0,63}$' } }
+    put:
+      operationId: setHostedAppProductionVariable
+      tags: [Apps]
+      summary: Update an existing Production variable
+      description: |
+        Values are readable strings. Store and variant values contain unique IDs. Use Secrets for credentials.
+        Each listed scope is required. A resource ID grants no additional permissions.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [hosted_app:secrets:production:write]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [production]
+              properties:
+                kind: { type: string, enum: [text, store, variant] }
+                revision: { type: string, format: uuid, description: Reject a stale update. }
+                production: { type: string, minLength: 1, maxLength: 5120, description: Maximum 5120 UTF-8 bytes. }
+      responses:
+        "204": { description: Settings updated. }
+        "400": { description: Invalid name or values. }
+        "403": { description: The caller lacks a required permission. }
+        "404": { description: App or variable unavailable. }
+        "409": { description: Name conflict or stale revision. }
+        "503": { description: Refresh settings and retry the indicated environment. }
   /v3/hosted-apps/{id}/secrets:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -15075,9 +15247,9 @@ components:
             hosted_app:read: View apps, Git remotes, deployments, metrics and health.
             hosted_app:deploy: Deploy and publish Apps, and copy files to Production.
             hosted_app:logs:read: View Apps request details and console output.
-            hosted_app:secrets:read: List Apps secret names.
-            hosted_app:secrets:preview:write: Manage Apps secrets in Preview.
-            hosted_app:secrets:production:write: Manage Apps secrets in Production.
+            hosted_app:secrets:read: List Apps secret names and readable variables.
+            hosted_app:secrets:preview:write: Manage Apps variables and secrets in Preview.
+            hosted_app:secrets:production:write: Manage Apps variables and secrets in Production.
             web_analytics:read: Read Web Analytics reports and scope options.
             business:read: Read business settings, including customer privacy.
             business:update: Update business settings, including customer privacy.
