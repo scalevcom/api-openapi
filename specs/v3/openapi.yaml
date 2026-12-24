@@ -8340,7 +8340,7 @@ paths:
             advertiser, pg_payment_info, epayment_provider,
             invoice_url, pg_reference_id, net_revenue, payment_fee, scalev_fee,
             net_payment_revenue, discount_code_discount, discount_code_code,
-            discount_code_applied_to, utm_source"
+            discount_code_applied_to, discounts, utm_source"
           in: query
           name: columns
           required: false
@@ -22032,6 +22032,21 @@ components:
     CustomerCheckoutSummaryRequest:
       type: object
       properties:
+        allow_incomplete:
+          type: boolean
+          default: false
+          description: >
+            Preview the totals before a courier is chosen. When the store's checkout
+            page does not ask for a courier, the summary is complete and has no
+            shipping cost, like its order. Otherwise the response is the incomplete
+            form of `PagePublicCheckoutSummaryResponse`, with `is_complete: false`.
+            An incomplete result must not enable order submission.
+        include_provisional:
+          type: boolean
+          default: false
+          description: >
+            With allow_incomplete, add a `provisional` summary without shipping,
+            including its discounts, to an incomplete result.
         items:
           type: array
           description: >
@@ -22083,6 +22098,8 @@ components:
           description: >
             Optional discount code to revalidate and apply to this preview.
             Ineligible codes contribute zero discount.
+        discount_code_codes:
+          $ref: "#/components/schemas/DiscountCodeCodes"
       additionalProperties: true
     CustomerCheckoutRequest:
       type: object
@@ -22157,6 +22174,8 @@ components:
         discount_code_code:
           type: string
           nullable: true
+        discount_code_codes:
+          $ref: "#/components/schemas/DiscountCodeCodes"
         notes:
           type: string
           nullable: true
@@ -23183,6 +23202,8 @@ components:
         discount_code_code:
           type: string
           nullable: true
+        discount_code_codes:
+          $ref: "#/components/schemas/DiscountCodeCodes"
         notes:
           type: string
           nullable: true
@@ -23358,6 +23379,8 @@ components:
         discount_code_code:
           type: string
           nullable: true
+        discount_code_codes:
+          $ref: "#/components/schemas/DiscountCodeCodes"
         is_post_payment_redirect_enabled:
           type: boolean
           description: >
@@ -23494,6 +23517,18 @@ components:
             `shippingOptions` as `shipping_option` when the checkout contains
             physical items.
           properties:
+            is_mobile:
+              type: boolean
+              default: true
+              description: >
+                Send the value that the order will send. With `false`, GoPay, DANA
+                and LinkAja are quoted as QRIS when the order would use QRIS.
+            affiliate_code:
+              type: string
+              nullable: true
+              description: >
+                Send the code that the order will send. An automatic promo is skipped
+                when an e-payment would leave too little for the commission.
             allow_incomplete:
               type: boolean
               default: false
@@ -23534,6 +23569,8 @@ components:
               description: >
                 Optional discount code to revalidate and apply to this
                 preview. Ineligible codes contribute zero discount.
+            discount_code_codes:
+              $ref: "#/components/schemas/DiscountCodeCodes"
           additionalProperties: true
     PagePublicCheckoutReceiptLine:
       type: object
@@ -23584,6 +23621,10 @@ components:
               $ref: "#/components/schemas/StorefrontMoneyValue"
             gross_revenue:
               $ref: "#/components/schemas/StorefrontMoneyValue"
+            discounts:
+              $ref: "#/components/schemas/OrderDiscounts"
+            rejected_discounts:
+              $ref: "#/components/schemas/RejectedDiscounts"
             lines:
               type: array
               description: Present only when include_breakdown is true.
@@ -23672,6 +23713,10 @@ components:
           nullable: true
         service_fee:
           $ref: "#/components/schemas/StorefrontMoneyValue"
+        discounts:
+          $ref: "#/components/schemas/OrderDiscounts"
+        rejected_discounts:
+          $ref: "#/components/schemas/RejectedDiscounts"
         gross_revenue:
           $ref: "#/components/schemas/StorefrontMoneyValue"
         lines:
@@ -23698,7 +23743,10 @@ components:
         - code
       description: >
         Landing page discount check payload used by
-        `Scalev.checkout.validateDiscount(payload)`.
+        `Scalev.checkout.validateDiscount(payload)`. When it also has the `items`
+        and shipping fields of the checkout summary, the answer is the amount that
+        the order would give, running promos included. Otherwise only the submitted
+        totals are used.
       properties:
         code:
           type: string
@@ -23712,6 +23760,15 @@ components:
         payment_method:
           type: string
           example: bank_transfer
+        discount_code_codes:
+          type: array
+          maxItems: 2
+          description: >
+            Codes that are already applied. The check fails with
+            `discount_type_already_used` when one of them has the same type and
+            still applies.
+          items:
+            type: string
         domain:
           type: string
           nullable: true
@@ -23828,6 +23885,21 @@ components:
         - $ref: "#/components/schemas/StorefrontCheckoutShippingOptionsRequest"
         - type: object
           properties:
+            allow_incomplete:
+              type: boolean
+              default: false
+              description: >
+                Preview the totals before a courier is chosen. When the store's checkout
+                page does not ask for a courier, the summary is complete and has no
+                shipping cost, like its order. Otherwise the response is the incomplete
+                form of `PagePublicCheckoutSummaryResponse`, with `is_complete: false`.
+                An incomplete result must not enable order submission.
+            include_provisional:
+              type: boolean
+              default: false
+              description: >
+                With allow_incomplete, add a `provisional` summary without shipping,
+                including its discounts, to an incomplete result.
             courier_service_id:
               oneOf:
                 - type: integer
@@ -23851,6 +23923,8 @@ components:
               description: >
                 Optional discount code to revalidate and apply to this
                 preview. Ineligible codes contribute zero discount.
+            discount_code_codes:
+              $ref: "#/components/schemas/DiscountCodeCodes"
           additionalProperties: true
     StorefrontCheckoutSummaryResponse:
       type: object
@@ -23884,9 +23958,78 @@ components:
             Backend-calculated customer service fee using the current Store
             customer-fee policy. Manual methods and `payment_link` order
             creation return zero. This preview value has no confirmation ID.
+        discounts:
+          $ref: "#/components/schemas/OrderDiscounts"
+        rejected_discounts:
+          $ref: "#/components/schemas/RejectedDiscounts"
         gross_revenue:
           $ref: "#/components/schemas/StorefrontMoneyValue"
       additionalProperties: false
+    DiscountCodeCodes:
+      type: array
+      maxItems: 2
+      description: >
+        Discount codes to revalidate and apply: at most one on the product
+        price and one on the shipping cost. A code sent in
+        `discount_code_code` counts as one of them.
+      items:
+        type: string
+      example: [DISKON10, FREEONGKIR]
+    OrderDiscounts:
+      type: array
+      description: >
+        Every applied discount, including automatic promos that need no code.
+        `discount_code_discount` is the sum of their amounts, and
+        `discount_code_applied_to` is `mixed` when they apply to both the
+        product price and the shipping cost.
+      items:
+        type: object
+        required: [kind, name, code, applied_to, amount]
+        properties:
+          kind:
+            type: string
+            enum: [code, automatic]
+          name:
+            type: string
+            nullable: true
+            description: Promo name. Null for discount codes.
+          code:
+            type: string
+            nullable: true
+            description: Null for automatic promos.
+          applied_to:
+            type: string
+            enum: [product_price, shipping_cost]
+          amount:
+            $ref: "#/components/schemas/StorefrontMoneyValue"
+        additionalProperties: false
+    RejectedDiscounts:
+      type: array
+      description: >
+        Submitted codes that were not applied, and promos that gave way to a
+        larger discount that they cannot be combined with.
+      items:
+        type: object
+        required: [kind, name, code, reason, minimum_revenue]
+        properties:
+          kind:
+            type: string
+            enum: [code, automatic]
+          name:
+            type: string
+            nullable: true
+          code:
+            type: string
+            nullable: true
+          reason:
+            type: string
+            description: >
+              Why it was not applied, for example `not_combinable`,
+              `discount_type_already_used`, `minimum_revenue_not_met` or
+              `discount_code_not_found`.
+          minimum_revenue:
+            $ref: "#/components/schemas/StorefrontMoneyValue"
+        additionalProperties: false
     StorefrontMoneyValue:
       oneOf:
         - type: string
@@ -24502,6 +24645,8 @@ components:
             Payment Request's frozen Store label is reconciled after payment.
         unique_code_discount:
           $ref: "#/components/schemas/StorefrontMoneyValue"
+        discounts:
+          $ref: "#/components/schemas/OrderDiscounts"
         discount_code_discount:
           $ref: "#/components/schemas/StorefrontMoneyValue"
         pg_payment_info:
@@ -24840,6 +24985,8 @@ components:
           nullable: true
         unique_code_discount:
           $ref: "#/components/schemas/StorefrontMoneyValue"
+        discounts:
+          $ref: "#/components/schemas/OrderDiscounts"
         discount_code_discount:
           $ref: "#/components/schemas/StorefrontMoneyValue"
         discount_code_code:
@@ -25277,6 +25424,20 @@ components:
           items:
             type: object
             additionalProperties: true
+        is_limited_to_stores:
+          type: boolean
+        stores:
+          type: array
+          description: Stores that accept the code when `is_limited_to_stores` is true.
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              unique_id:
+                type: string
+              name:
+                type: string
         is_limited_to_payment_methods:
           type: boolean
         payment_methods:
@@ -25389,6 +25550,14 @@ components:
           type: array
           items:
             type: integer
+        is_limited_to_stores:
+          type: boolean
+          default: false
+        store_ids:
+          type: array
+          description: Required when `is_limited_to_stores` is true.
+          items:
+            type: integer
         is_limited_to_payment_methods:
           type: boolean
           default: false
@@ -25423,6 +25592,13 @@ components:
           type: boolean
         page_ids:
           type: array
+          items:
+            type: integer
+        is_limited_to_stores:
+          type: boolean
+        store_ids:
+          type: array
+          description: Required when `is_limited_to_stores` is true.
           items:
             type: integer
         is_limited_to_payment_methods:
@@ -27674,6 +27850,8 @@ components:
           description: External ID for the order
           nullable: true
           type: string
+        discounts:
+          $ref: "#/components/schemas/OrderDiscounts"
         discount_code_discount:
           description: Discount amount from the discount code
           format: decimal
@@ -29032,6 +29210,8 @@ components:
                 type: string
             type: object
           type: array
+        discounts:
+          $ref: "#/components/schemas/OrderDiscounts"
         discount_code_discount:
           description: Discount code discount amount
           format: decimal
@@ -35067,6 +35247,8 @@ components:
           type: string
           nullable: true
           maxLength: 100
+        discount_code_codes:
+          $ref: "#/components/schemas/DiscountCodeCodes"
         shipping_location_id:
           type: integer
           minimum: 1
@@ -35741,6 +35923,8 @@ components:
               type: string
               nullable: true
               maxLength: 100
+            discount_code_codes:
+              $ref: "#/components/schemas/DiscountCodeCodes"
             shipping_location_id:
               type: integer
               minimum: 1
