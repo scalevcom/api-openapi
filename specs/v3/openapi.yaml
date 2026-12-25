@@ -9515,6 +9515,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
+        - scalevInteractive: []
       responses:
         "200":
           $ref: "#/components/responses/ListProductsResponse"
@@ -9925,6 +9926,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
+        - scalevInteractive: []
       responses:
         "200":
           $ref: "#/components/responses/GetProductResponse"
@@ -12053,6 +12055,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
+        - scalevInteractive: []
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
@@ -12147,6 +12150,7 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
+        - scalevInteractive: []
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -15062,6 +15066,16 @@ components:
       description:
         "Send `Authorization: Bearer <api_key>` for machine-authenticated
         business requests. API keys are rate-limited per key."
+    scalevInteractive:
+      type: http
+      scheme: bearer
+      bearerFormat: Opaque interactive access token
+      description: >
+        Available to clients separately registered for Sign in with Scalev.
+        Each access token covers one signed-in member and one approved business.
+        The client, business and member must all permit the requested operation.
+        Use the access token on the server. Identity tokens cannot authorize API calls.
+        Existing installation credentials and refresh flows remain valid.
     scalevOAuth:
       type: oauth2
       description: OAuth access tokens are rate-limited per OAuth application and merchant installation.
