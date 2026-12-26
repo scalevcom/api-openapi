@@ -155,6 +155,8 @@ tags:
   - name: Business Bundles
     description: Authenticated business bundle, bundle-price-option, and related
       bundle-management endpoints.
+  - name: Downloads
+    description: Request and retrieve a private snapshot using the same credential.
   - name: Business Customers
     description: Authenticated business customer and customer-address management endpoints.
   - name: WABA
@@ -12043,6 +12045,140 @@ paths:
         "Requires the `bundle:read` scope. Retrieves a bundle price option
         along with its related entities such as associated stores and form
         displays."
+  /v3/downloads:
+    post:
+      tags: [Downloads]
+      operationId: requestDownload
+      summary: Prepare a database export
+      description: |
+        Only the originating API key or OAuth installation can retrieve a snapshot.
+        Use the same business and credential throughout. The file expires 24 hours after preparation.
+        The relevant scope depends on kind. Orders use `order:list`, customers use `customer:list`,
+        inventory uses `inventory_flow:list` or `inventory_balance:list`, transactions and
+        balance history use `business_transaction:list`, and page templates use `page:read`.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, action_id]
+              properties:
+                action_id:
+                  type: string
+                  format: uuid
+                  description: Reuse only on network retries of this same request.
+                kind:
+                  type: string
+                  enum: [orders, customers, inventory_flow, inventory_balance, transactions, balance_history, page_template]
+                filters:
+                  type: object
+                  additionalProperties: true
+                  description: |
+                    Supply filters unless retry_of is set. Use the source list filters without paging.
+                    Orders require type (complete, complete-with-product, product-based, journal,
+                    handover, fb or google) and tz. Inventory flow requires tz.
+                    Page templates require page_id. Use an IANA time zone such as Asia/Jakarta.
+                  example: {type: complete, tz: Asia/Jakarta}
+                retry_of:
+                  type: string
+                  format: uuid
+                  description: Start a new request using the original failed or expired export's filters.
+      responses:
+        "202":
+          description: Snapshot status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Download"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+  /v3/downloads/{id}:
+    get:
+      tags: [Downloads]
+      operationId: getDownload
+      summary: Check export status
+      description: |
+        Only the originating API key or OAuth installation can retrieve a snapshot.
+        Use the same business and credential throughout. The file expires 24 hours after preparation.
+        The relevant scope depends on kind. Orders use `order:list`, customers use `customer:list`,
+        inventory uses `inventory_flow:list` or `inventory_balance:list`, transactions and
+        balance history use `business_transaction:list`, and page templates use `page:read`.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Snapshot status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Download"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
+  /v3/downloads/{id}/file:
+    get:
+      tags: [Downloads]
+      operationId: downloadFile
+      summary: Retrieve a prepared export
+      description: |
+        Only the originating API key or OAuth installation can retrieve a snapshot.
+        Use the same business and credential throughout. The file expires 24 hours after preparation.
+        The relevant scope depends on kind. Orders use `order:list`, customers use `customer:list`,
+        inventory uses `inventory_flow:list` or `inventory_balance:list`, transactions and
+        balance history use `business_transaction:list`, and page templates use `page:read`.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: File attachment with UTC preparation timestamp in Content-Disposition
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+            text/csv:
+              schema: {type: string, format: binary}
+        "410":
+          description: The snapshot has expired or been deleted
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "409":
+          $ref: "#/components/responses/ConflictResponse"
   /v3/customers:
     get:
       tags:
@@ -17446,6 +17582,31 @@ components:
           schema:
             $ref: "#/components/schemas/BundlePriceOptionExtendedRelation"
   schemas:
+    Download:
+      type: object
+      required: [id, kind, status, requested_at, requester, can_download, can_retry, attempt_count]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string}
+        status: {type: string, enum: [queued, preparing, ready, failed, expired, deleted, immediate, provider]}
+        requester: {type: string}
+        requested_at: {type: string, format: date-time}
+        filename: {type: string, nullable: true}
+        prepared_at: {type: string, format: date-time, nullable: true}
+        expires_at: {type: string, format: date-time, nullable: true}
+        deleted_at: {type: string, format: date-time, nullable: true}
+        can_download: {type: boolean}
+        can_retry: {type: boolean}
+        attempt_count: {type: integer}
+        error: {type: string, nullable: true}
+        attempts:
+          type: array
+          items:
+            type: object
+            properties:
+              actor: {type: string}
+              at: {type: string, format: date-time}
+              outcome: {type: string}
     LandingPagePhoneVerification:
       type: "object"
       required:
