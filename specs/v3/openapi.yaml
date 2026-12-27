@@ -40,6 +40,8 @@ servers:
     description: Production
 security: []
 tags:
+  - name: Interactive OAuth
+    description: Public operations for confidential apps acting as a signed-in business member.
   - name: Transactional Email
     description: Transactional email and shared Mailev sender identities require Apps to be enabled for your business.
     externalDocs:
@@ -166,6 +168,1682 @@ tags:
   - name: WhatsApp Integrations
     description: Authenticated WhatsApp integration management endpoints.
 paths:
+  /v3/delegated/session:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetDelegatedSession
+      summary: Verify the current interactive session
+      security:
+        - interactiveOAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/delegated/profile:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetDelegatedProfile
+      summary: Get the signed-in member and effective scopes
+      description: "Includes only the selected membership. The business:read scope adds email settings and subscription features."
+      security:
+        - interactiveOAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/delegated/businesses:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetDelegatedBusinesses
+      summary: List businesses that have already approved this app
+      description: "To request another business, restart hosted authorization without b_uid."
+      security:
+        - interactiveOAuth: []
+      responses:
+        "200":
+          $ref: "#/components/responses/CollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/delegated/activity:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostDelegatedActivity
+      summary: Record interactive user activity
+      security:
+        - interactiveOAuth: []
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/delegated/push:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostDelegatedPush
+      summary: Register or clear a WhatsApp push token
+      description: "Send a token string to register, or null to unregister. Delivery checks the active sign-in and assigned inbox."
+      security:
+        - interactiveOAuth: [waba_account:operate]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [token], properties: {token: {type: string, nullable: true}}}
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/delegated/socket-ticket:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostDelegatedSocketTicket
+      summary: Get a one-use socket ticket
+      description: "Requires customer:list or waba_account:operate. Redeem within 30 seconds on /socket/delegated/websocket. Each topic checks the current role and business."
+      security:
+        - interactiveOAuth: [customer:list]
+        - interactiveOAuth: [waba_account:operate]
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/delegated/approval:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostDelegatedApproval
+      summary: Check a sensitive action or start a one-time Auth prompt
+      description: |
+        Build the final request once. Send only its method, path and exact JSON body.
+        Use POST /v3/downloads for orders or customers, including retries. The API
+        resolves the sensitive permission, checks the current session and returns
+        the decision for this request. The user's Account Security setting applies
+        across all apps and dashboards. An app cannot change it. Only an explicit
+        required=false permits direct submission. On required=true use the ticket below.
+        Never cache this decision. The API enforces the current policy at submission.
+
+        On a ticket, open /login/approve?dashboard_origin=ENCODED_APP_ORIGIN at the
+        configured Auth issuer from the registered app origin. Verify both event.origin
+        and event.source on every message. On scalev.approval.ready send
+        {type: "scalev.approval.start", request, secret} to the popup targeting only
+        that issuer. On scalev.approval.done submit the original request with grant
+        in X-Scalev-Approval. Never put the secret or grant in a URL or log. Stop on
+        cancellation, closed window, timeout, malformed reply or changed session.
+        The ticket and resulting grant each expire after 90 seconds and are single-use.
+      security:
+        - interactiveOAuth: [customer:list, customer:export]
+        - interactiveOAuth: [order:list, order:export]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method, path, body]
+              additionalProperties: false
+              properties:
+                method: {type: string, enum: [POST]}
+                path: {type: string, enum: [/v3/downloads]}
+                body: {type: object, additionalProperties: true}
+            examples:
+              export:
+                value:
+                  method: POST
+                  path: /v3/downloads
+                  body: {kind: orders, action_id: 0d922339-e800-4bc3-a0ad-823204b73748, filters: {type: complete, tz: Asia/Jakarta}}
+      responses:
+        "200":
+          description: One-use handoff or permission to submit this request directly
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [required, request, secret]
+                    properties:
+                      required: {type: boolean, enum: [true]}
+                      request: {type: string}
+                      secret: {type: string}
+                  - type: object
+                    required: [required]
+                    properties:
+                      required: {type: boolean, enum: [false]}
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/downloads/local:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostDownloadsLocal
+      summary: Record a local template download
+      description: "Record a local template download with action_id, kind and filename. Requires customer:create for customer_upload_template or email_series:send for email_series_contacts_template."
+      security:
+        - interactiveOAuth: [customer:create]
+        - interactiveOAuth: [email_series:send]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/team-members:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetTeamMembers
+      summary: List team members
+      description: "Requires active sign-in and the member permissions for business_user:list."
+      security:
+        - interactiveOAuth: [business_user:list]
+      parameters:
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-settings:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailSettings
+      summary: Get email settings
+      description: "Returns the current sending reputation and restrictions."
+      security:
+        - interactiveOAuth: [business:read]
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    patch:
+      tags: [Interactive OAuth]
+      operationId: interactivePatchEmailSettings
+      summary: Update email settings
+      description: "Send exactly one field. Set is_mailev_watermark_enabled to a boolean or hourly_email_limit_bypass_status to pending."
+      security:
+        - interactiveOAuth: [business:update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, minProperties: 1, maxProperties: 1, additionalProperties: false, properties: {is_mailev_watermark_enabled: {type: boolean}, hourly_email_limit_bypass_status: {type: string, enum: [pending]}}}
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/business/files:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostBusinessFiles
+      summary: Request a file upload URL
+      description: "Requires active sign-in and the member permissions for file:create."
+      security:
+        - interactiveOAuth: [file:create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [filename, content_type, content_length], properties: {filename: {type: string}, content_type: {type: string}, content_length: {type: integer}, purpose: {type: string}}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/business/xp-balance:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetBusinessXpBalance
+      summary: Read the business balance and held amount
+      description: "Requires active sign-in and the member permissions for business_transaction:read."
+      security:
+        - interactiveOAuth: [business_transaction:read]
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/volts/balance:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetVoltsBalance
+      summary: Read the Volt balance
+      description: "Requires active sign-in and the member permissions for volt:read."
+      security:
+        - interactiveOAuth: [volt:read]
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/volts/balance/equivalence:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetVoltsBalanceEquivalence
+      summary: Read the Volt balance and equivalent email credits
+      description: "Requires active sign-in and the member permissions for volt:read."
+      security:
+        - interactiveOAuth: [volt:read]
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-credits/calculate:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailCreditsCalculate
+      summary: Estimate the price of email credits
+      description: "Requires active sign-in and the member permissions for ses_credit:read."
+      security:
+        - interactiveOAuth: [ses_credit:read]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [credit], properties: {credit: {type: integer}}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-credits/orders:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailCreditsOrders
+      summary: List email credit orders
+      description: "Requires active sign-in and the member permissions for ses_credit:list."
+      security:
+        - interactiveOAuth: [ses_credit:list]
+      parameters:
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-credits/orders/{id}:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailCreditsOrdersById
+      summary: Get an email credit order
+      description: "Requires active sign-in and the member permissions for ses_credit:read."
+      security:
+        - interactiveOAuth: [ses_credit:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-credits/transactions:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailCreditsTransactions
+      summary: List email credit transactions
+      description: "Requires active sign-in and the member permissions for ses_credit:list."
+      security:
+        - interactiveOAuth: [ses_credit:list]
+      parameters:
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/waba-accounts/{unique_id}/messages:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetWabaAccountsMessages
+      summary: Search messages in a WhatsApp account
+      description: "Requires active sign-in and the member permissions for waba_account:operate."
+      security:
+        - interactiveOAuth: [waba_account:operate]
+      parameters:
+        - {name: unique_id, in: path, required: true, schema: {type: string}}
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+        - {name: search, in: query, required: false, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/waba-accounts/{unique_id}/customers/{id}/lead:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostWabaAccountsCustomersLead
+      summary: Report a WhatsApp lead
+      description: "Requires active sign-in and the member permissions for waba_account:operate."
+      security:
+        - interactiveOAuth: [waba_account:operate]
+      parameters:
+        - {name: unique_id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/waba-accounts/{unique_id}/customers/{id}/thread-control:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostWabaAccountsCustomersThreadControl
+      summary: Transfer control of a WhatsApp conversation
+      description: "Requires active sign-in and the member permissions for waba_account:operate."
+      security:
+        - interactiveOAuth: [waba_account:operate]
+      parameters:
+        - {name: unique_id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [action], properties: {action: {type: string, enum: [take, pass]}}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-statistics:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailStatistics
+      summary: Get email statistics
+      description: "Requires active sign-in and the member permissions for email_broadcast:list."
+      security:
+        - interactiveOAuth: [email_broadcast:list]
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-tenants:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailTenants
+      summary: Create an email tenant
+      description: "Requires active sign-in and the member permissions for email_broadcast_identity:create."
+      security:
+        - interactiveOAuth: [email_broadcast_identity:create]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/marketing-email-identities:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetMarketingEmailIdentities
+      summary: List marketing email identities
+      description: "Requires active sign-in and the member permissions for email_broadcast_identity:list."
+      security:
+        - interactiveOAuth: [email_broadcast_identity:list]
+      parameters:
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostMarketingEmailIdentities
+      summary: Create a marketing email identity
+      description: "Requires active sign-in and the member permissions for email_broadcast_identity:create."
+      security:
+        - interactiveOAuth: [email_broadcast_identity:create]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "201":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/marketing-email-identities/{id}:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetMarketingEmailIdentitiesById
+      summary: Get a marketing email identity
+      description: "Requires active sign-in and the member permissions for email_broadcast_identity:read."
+      security:
+        - interactiveOAuth: [email_broadcast_identity:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    delete:
+      tags: [Interactive OAuth]
+      operationId: interactiveDeleteMarketingEmailIdentitiesById
+      summary: Delete a marketing email identity
+      description: "Requires active sign-in and the member permissions for email_broadcast_identity:delete."
+      security:
+        - interactiveOAuth: [email_broadcast_identity:delete]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/marketing-email-identities/{id}/check:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetMarketingEmailIdentitiesCheck
+      summary: Check a sender email address
+      description: "Requires active sign-in and the member permissions for email_broadcast_identity:read."
+      security:
+        - interactiveOAuth: [email_broadcast_identity:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/marketing-email-identities/{id}/mailketing-check:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetMarketingEmailIdentitiesMailketingCheck
+      summary: Check Mailketing verification
+      description: "Requires active sign-in and the member permissions for email_broadcast_identity:read."
+      security:
+        - interactiveOAuth: [email_broadcast_identity:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-broadcast-templates:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailBroadcastTemplates
+      summary: List email broadcast templates
+      description: "Requires active sign-in and the member permissions for email_broadcast_template:list."
+      security:
+        - interactiveOAuth: [email_broadcast_template:list]
+      parameters:
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailBroadcastTemplates
+      summary: Create an email broadcast template
+      description: "Requires active sign-in and the member permissions for email_broadcast_template:create."
+      security:
+        - interactiveOAuth: [email_broadcast_template:create]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "201":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-broadcast-templates/{id}:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailBroadcastTemplatesById
+      summary: Get an email broadcast template
+      description: "Requires active sign-in and the member permissions for email_broadcast_template:read."
+      security:
+        - interactiveOAuth: [email_broadcast_template:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    put:
+      tags: [Interactive OAuth]
+      operationId: interactivePutEmailBroadcastTemplatesById
+      summary: Replace an email broadcast template
+      description: "Requires active sign-in and the member permissions for email_broadcast_template:update."
+      security:
+        - interactiveOAuth: [email_broadcast_template:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    delete:
+      tags: [Interactive OAuth]
+      operationId: interactiveDeleteEmailBroadcastTemplatesById
+      summary: Delete an email broadcast template
+      description: "Requires active sign-in and the member permissions for email_broadcast_template:delete."
+      security:
+        - interactiveOAuth: [email_broadcast_template:delete]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-broadcasts:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailBroadcasts
+      summary: List email broadcasts
+      description: "Requires active sign-in and the member permissions for email_broadcast:list."
+      security:
+        - interactiveOAuth: [email_broadcast:list]
+      parameters:
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailBroadcasts
+      summary: Create an email broadcast
+      description: "Requires active sign-in and the member permissions for email_broadcast:create."
+      security:
+        - interactiveOAuth: [email_broadcast:create]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "201":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-broadcasts/recipient-count:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailBroadcastsRecipientCount
+      summary: Count matching broadcast recipients
+      description: "Requires active sign-in and the member permissions for email_broadcast:read."
+      security:
+        - interactiveOAuth: [email_broadcast:read]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-broadcasts/render-preview:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailBroadcastsRenderPreview
+      summary: Render a broadcast preview
+      description: "Requires active sign-in and the member permissions for email_broadcast:read."
+      security:
+        - interactiveOAuth: [email_broadcast:read]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-broadcasts/{id}:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailBroadcastsById
+      summary: Get an email broadcast
+      description: "Requires active sign-in and the member permissions for email_broadcast:read."
+      security:
+        - interactiveOAuth: [email_broadcast:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    put:
+      tags: [Interactive OAuth]
+      operationId: interactivePutEmailBroadcastsById
+      summary: Replace an email broadcast
+      description: "Requires active sign-in and the member permissions for email_broadcast:update."
+      security:
+        - interactiveOAuth: [email_broadcast:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    delete:
+      tags: [Interactive OAuth]
+      operationId: interactiveDeleteEmailBroadcastsById
+      summary: Delete an email broadcast
+      description: "Requires active sign-in and the member permissions for email_broadcast:delete."
+      security:
+        - interactiveOAuth: [email_broadcast:delete]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-broadcasts/{id}/schedule:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailBroadcastsSchedule
+      summary: Schedule an email broadcast
+      description: "Requires active sign-in and the member permissions for email_broadcast:send."
+      security:
+        - interactiveOAuth: [email_broadcast:send]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-broadcasts/{id}/archive:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailBroadcastsArchive
+      summary: Archive an email broadcast
+      description: "Requires active sign-in and the member permissions for email_broadcast:update."
+      security:
+        - interactiveOAuth: [email_broadcast:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-broadcasts/{id}/restore:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailBroadcastsRestore
+      summary: Restore an archived broadcast
+      description: "Requires active sign-in and the member permissions for email_broadcast:update."
+      security:
+        - interactiveOAuth: [email_broadcast:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-broadcasts/{email_broadcast_id}/recipients:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailBroadcastsRecipients
+      summary: List recipients of an email broadcast
+      description: "Requires active sign-in and the member permissions for email_broadcast_recipient:list."
+      security:
+        - interactiveOAuth: [email_broadcast_recipient:list]
+      parameters:
+        - {name: email_broadcast_id, in: path, required: true, schema: {type: string}}
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/public-email-previews:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostPublicEmailPreviews
+      summary: Create a shareable email preview
+      description: "Requires the read scope of the preview source. Ad hoc previews require one of the listed scopes. The link opens /page/{public_token} on the registered application origin."
+      security:
+        - interactiveOAuth: [email_broadcast:read]
+        - interactiveOAuth: [email_broadcast_template:read]
+        - interactiveOAuth: [email_series:read]
+        - interactiveOAuth: [rule:read]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "201":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/public-email-previews/{id}/revoke:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostPublicEmailPreviewsRevoke
+      summary: Revoke a public email preview
+      description: "Requires the read scope of the preview source. Ad hoc previews require one of the listed scopes. The link opens /page/{public_token} on the registered application origin."
+      security:
+        - interactiveOAuth: [email_broadcast:read]
+        - interactiveOAuth: [email_broadcast_template:read]
+        - interactiveOAuth: [email_series:read]
+        - interactiveOAuth: [rule:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailSeries
+      summary: List email series
+      description: "Requires active sign-in and the member permissions for email_series:read."
+      security:
+        - interactiveOAuth: [email_series:read]
+      parameters:
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailSeries
+      summary: Create an email series
+      description: "Requires active sign-in and the member permissions for email_series:create."
+      security:
+        - interactiveOAuth: [email_series:create]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "201":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailSeriesById
+      summary: Get an email series
+      description: "Requires active sign-in and the member permissions for email_series:read."
+      security:
+        - interactiveOAuth: [email_series:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    put:
+      tags: [Interactive OAuth]
+      operationId: interactivePutEmailSeriesById
+      summary: Replace an email series
+      description: "Requires active sign-in and the member permissions for email_series:update."
+      security:
+        - interactiveOAuth: [email_series:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    delete:
+      tags: [Interactive OAuth]
+      operationId: interactiveDeleteEmailSeriesById
+      summary: Delete an email series
+      description: "Requires active sign-in and the member permissions for email_series:delete."
+      security:
+        - interactiveOAuth: [email_series:delete]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/relations:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailSeriesRelations
+      summary: List automation rules using an email series
+      description: "Requires active sign-in and the member permissions for email_series:read."
+      security:
+        - interactiveOAuth: [email_series:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/activate:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailSeriesActivate
+      summary: Activate an email series
+      description: "Requires active sign-in and the member permissions for email_series:send."
+      security:
+        - interactiveOAuth: [email_series:send]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/pause:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailSeriesPause
+      summary: Pause an email series
+      description: "Requires active sign-in and the member permissions for email_series:send."
+      security:
+        - interactiveOAuth: [email_series:send]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/resume:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailSeriesResume
+      summary: Resume an email series
+      description: "Requires active sign-in and the member permissions for email_series:send."
+      security:
+        - interactiveOAuth: [email_series:send]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/emails:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailSeriesEmails
+      summary: Add a message to an email series
+      description: "Requires active sign-in and the member permissions for email_series:create."
+      security:
+        - interactiveOAuth: [email_series:create]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "201":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/emails/reorder:
+    put:
+      tags: [Interactive OAuth]
+      operationId: interactivePutEmailSeriesEmailsReorder
+      summary: Reorder messages in an email series
+      description: "Requires active sign-in and the member permissions for email_series:update."
+      security:
+        - interactiveOAuth: [email_series:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/emails/{email_id}:
+    put:
+      tags: [Interactive OAuth]
+      operationId: interactivePutEmailSeriesEmailsById
+      summary: Edit a message in an email series
+      description: "Requires active sign-in and the member permissions for email_series:update."
+      security:
+        - interactiveOAuth: [email_series:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: email_id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    delete:
+      tags: [Interactive OAuth]
+      operationId: interactiveDeleteEmailSeriesEmailsById
+      summary: Remove a message from an email series
+      description: "Requires active sign-in and the member permissions for email_series:update."
+      security:
+        - interactiveOAuth: [email_series:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: email_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/stats/recipients:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailSeriesStatsRecipients
+      summary: List recipients of an email series by metric
+      description: "Requires active sign-in and the member permissions for email_series:read."
+      security:
+        - interactiveOAuth: [email_series:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/emails/{email_id}/stats/recipients:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailSeriesEmailsStatsRecipientsByEmail
+      summary: List recipients of a series message by metric
+      description: "Requires active sign-in and the member permissions for email_series:read."
+      security:
+        - interactiveOAuth: [email_series:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: email_id, in: path, required: true, schema: {type: string}}
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/contacts:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetEmailSeriesContacts
+      summary: List enrolled contacts
+      description: "Requires active sign-in and the member permissions for email_series:read."
+      security:
+        - interactiveOAuth: [email_series:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailSeriesContacts
+      summary: Enroll a contact in an email series
+      description: "Requires active sign-in and the member permissions for email_series:send."
+      security:
+        - interactiveOAuth: [email_series:send]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "201":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/contacts/upload:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostEmailSeriesContactsUpload
+      summary: Enroll contacts from a CSV file
+      description: "Requires active sign-in and the member permissions for email_series:send."
+      security:
+        - interactiveOAuth: [email_series:send]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        $ref: "#/components/requestBodies/GenericUploadRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/email-series/{id}/contacts/{customer_id}:
+    delete:
+      tags: [Interactive OAuth]
+      operationId: interactiveDeleteEmailSeriesContactsById
+      summary: Remove a contact from an email series
+      description: "Requires active sign-in and the member permissions for email_series:send."
+      security:
+        - interactiveOAuth: [email_series:send]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: customer_id, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/rules:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetRules
+      summary: List automation rules
+      description: "Requires active sign-in and the member permissions for rule:list."
+      security:
+        - interactiveOAuth: [rule:list]
+      parameters:
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostRules
+      summary: Create an automation rule
+      description: "Requires active sign-in and the member permissions for rule:create."
+      security:
+        - interactiveOAuth: [rule:create]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "201":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/rules/{id}:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetRulesById
+      summary: Get an automation rule
+      description: "Requires active sign-in and the member permissions for rule:read."
+      security:
+        - interactiveOAuth: [rule:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    put:
+      tags: [Interactive OAuth]
+      operationId: interactivePutRulesById
+      summary: Replace an automation rule
+      description: "Requires active sign-in and the member permissions for rule:update."
+      security:
+        - interactiveOAuth: [rule:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    delete:
+      tags: [Interactive OAuth]
+      operationId: interactiveDeleteRulesById
+      summary: Delete an automation rule
+      description: "Requires active sign-in and the member permissions for rule:delete."
+      security:
+        - interactiveOAuth: [rule:delete]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/rules/{id}/executions:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetRulesExecutions
+      summary: List automation rule executions
+      description: "Requires active sign-in and the member permissions for rule:read."
+      security:
+        - interactiveOAuth: [rule:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/rules/{id}/toggle:
+    patch:
+      tags: [Interactive OAuth]
+      operationId: interactivePatchRulesToggle
+      summary: Toggle an automation rule
+      description: "Requires active sign-in and the member permissions for rule:update."
+      security:
+        - interactiveOAuth: [rule:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/public/email-previews/{token}:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetPublicEmailPreviewsById
+      summary: Read a shared email preview
+      security: []
+      parameters:
+        - {name: token, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/public/unsubscribe:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetPublicUnsubscribe
+      summary: Unsubscribe an email recipient
+      security: []
+      parameters:
+        - {name: token, in: query, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/delegated/token:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostDelegatedToken
+      summary: Exchange a sign-in code or rotate a refresh token
+      description: "Send an HTTP Basic client credential. For authorization_code send code, redirect_uri and code_verifier. For refresh_token send refresh_token. The server returns an access token, a rotating refresh token and the signed identity on exchange."
+      security:
+        - interactiveClient: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [grant_type], properties: {grant_type: {type: string, enum: [authorization_code, refresh_token]}, code: {type: string}, redirect_uri: {type: string}, code_verifier: {type: string}, refresh_token: {type: string}}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/delegated/revoke:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostDelegatedRevoke
+      summary: End an interactive session
+      security:
+        - interactiveClient: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [token], properties: {token: {type: string}}}
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/delegated/jwks:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetDelegatedJwks
+      summary: Get sign-in identity verification keys
+      security: []
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/customers/cleaning-list-zombies:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetCustomersCleaningListZombies
+      summary: List inactive customers
+      description: "Requires active sign-in and the member permissions for customer:list."
+      security:
+        - interactiveOAuth: [customer:list]
+      parameters:
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/customers/validate-emails:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostCustomersValidateEmails
+      summary: Start customer email validation
+      description: "Requires active sign-in and the member permissions for customer:update."
+      security:
+        - interactiveOAuth: [customer:update]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "202":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/customers/tag-bulk-actions:
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostCustomersTagBulkActions
+      summary: Start a bulk customer tag change
+      description: "Requires active sign-in and the member permissions for customer:update."
+      security:
+        - interactiveOAuth: [customer:update]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "202":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/business-processes:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetBusinessProcesses
+      summary: List customer processes
+      description: "Only customer_upload, customer_email_validation and customer_tag_bulk_action are supported. Supply process_type on list requests."
+      security:
+        - interactiveOAuth: [customer:list]
+      parameters:
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+        - {name: process_type, in: query, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+  /v3/business-processes/{id}:
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetBusinessProcessesById
+      summary: Get a customer process
+      description: "Only customer_upload, customer_email_validation and customer_tag_bulk_action are supported. Supply process_type on list requests."
+      security:
+        - interactiveOAuth: [customer:list]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
   /v3/emails:
     post:
       tags: [Transactional Email]
@@ -9515,6 +11193,7 @@ paths:
       operationId: listProducts
       summary: List business products
       security:
+        - interactiveOAuth: [product:list]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -9925,6 +11604,7 @@ paths:
       operationId: getProduct
       summary: Get a business product
       security:
+        - interactiveOAuth: [product:read]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12051,14 +13731,23 @@ paths:
       operationId: requestDownload
       summary: Prepare a database export
       description: |
-        Only the originating API key or OAuth installation can retrieve a snapshot.
+        Only the originating credential and business can retrieve a snapshot.
+        Sensitive permissions for OAuth are order:export for orders and customer:export for
+        customers. Request the matching list scope too. The app must sign in the member
+        and check POST /v3/delegated/approval before each new export or retry.
+        Background OAuth receives 403 interactive_login_required for these kinds.
+        API keys retain their existing scope checks. Other kinds require a machine credential.
         Use the same business and credential throughout. The file expires 24 hours after preparation.
         The relevant scope depends on kind. Orders use `order:list`, customers use `customer:list`,
         inventory uses `inventory_flow:list` or `inventory_balance:list`, transactions and
         balance history use `business_transaction:list`, and page templates use `page:read`.
       security:
+        - interactiveOAuth: [customer:list, customer:export]
+        - interactiveOAuth: [order:list, order:export]
         - bearerAuth: []
         - apiKeyAuth: []
+      parameters:
+        - {name: X-Scalev-Approval, in: header, required: false, schema: {type: string}, description: Single-use approval for an interactive export when requested.}
       requestBody:
         required: true
         content:
@@ -12104,18 +13793,40 @@ paths:
           $ref: "#/components/responses/NotFoundResponse"
         "409":
           $ref: "#/components/responses/ConflictResponse"
+    get:
+      tags: [Interactive OAuth]
+      operationId: interactiveGetDownloads
+      summary: List the signed-in app user’s export requests
+      description: "Includes only the customer or order exports permitted for this app, member and session."
+      security:
+        - interactiveOAuth: [customer:list, customer:export]
+        - interactiveOAuth: [order:list, order:export]
+      parameters:
+        - {name: next_cursor, in: query, required: false, schema: {type: string}}
+        - {name: page_size, in: query, required: false, schema: {type: integer}}
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
   /v3/downloads/{id}:
     get:
       tags: [Downloads]
       operationId: getDownload
       summary: Check export status
       description: |
-        Only the originating API key or OAuth installation can retrieve a snapshot.
+        Only the originating credential or interactive app and member can retrieve a snapshot.
         Use the same business and credential throughout. The file expires 24 hours after preparation.
         The relevant scope depends on kind. Orders use `order:list`, customers use `customer:list`,
         inventory uses `inventory_flow:list` or `inventory_balance:list`, transactions and
         balance history use `business_transaction:list`, and page templates use `page:read`.
       security:
+        - interactiveOAuth: [customer:list, customer:export]
+        - interactiveOAuth: [order:list, order:export]
         - bearerAuth: []
         - apiKeyAuth: []
       parameters:
@@ -12146,12 +13857,14 @@ paths:
       operationId: downloadFile
       summary: Retrieve a prepared export
       description: |
-        Only the originating API key or OAuth installation can retrieve a snapshot.
+        Only the originating credential or interactive app and member can retrieve a snapshot.
         Use the same business and credential throughout. The file expires 24 hours after preparation.
         The relevant scope depends on kind. Orders use `order:list`, customers use `customer:list`,
         inventory uses `inventory_flow:list` or `inventory_balance:list`, transactions and
         balance history use `business_transaction:list`, and page templates use `page:read`.
       security:
+        - interactiveOAuth: [customer:list, customer:export]
+        - interactiveOAuth: [order:list, order:export]
         - bearerAuth: []
         - apiKeyAuth: []
       parameters:
@@ -12187,6 +13900,7 @@ paths:
       summary: List business customers
       description: "Requires the `customer:list` scope."
       security:
+        - interactiveOAuth: [customer:list]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12203,6 +13917,7 @@ paths:
       summary: Create a business customer
       description: "Requires the `customer:create` scope."
       security:
+        - interactiveOAuth: [customer:create]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -12224,6 +13939,7 @@ paths:
       summary: Count business customers
       description: "Requires the `customer:list` scope."
       security:
+        - interactiveOAuth: [customer:list]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12241,12 +13957,11 @@ paths:
       summary: Upload business customers from CSV
       description: "Requires the `customer:create` scope."
       security:
-        - bearerAuth: []
-        - apiKeyAuth: []
+        - interactiveOAuth: [customer:create]
       requestBody:
         $ref: "#/components/requestBodies/GenericUploadRequestBody"
       responses:
-        "200":
+        "202":
           $ref: "#/components/responses/SuccessResponse"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
@@ -12262,11 +13977,66 @@ paths:
       summary: List business customer tags
       description: "Requires the `customer:list` scope."
       security:
+        - interactiveOAuth: [customer:list]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
         "200":
           $ref: "#/components/responses/CollectionResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    post:
+      tags: [Interactive OAuth]
+      operationId: interactivePostCustomersTags
+      summary: Assign a customer tag
+      description: "Requires active sign-in and the member permissions for customer:update."
+      security:
+        - interactiveOAuth: [customer:update]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    patch:
+      tags: [Interactive OAuth]
+      operationId: interactivePatchCustomersTags
+      summary: Rename a customer tag
+      description: "Requires active sign-in and the member permissions for customer:update."
+      security:
+        - interactiveOAuth: [customer:update]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    delete:
+      tags: [Interactive OAuth]
+      operationId: interactiveDeleteCustomersTags
+      summary: Delete a customer tag
+      description: "Requires active sign-in and the member permissions for customer:update."
+      security:
+        - interactiveOAuth: [customer:update]
+      requestBody:
+        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -12281,6 +14051,7 @@ paths:
       summary: Get a business customer
       description: "Requires the `customer:read` scope."
       security:
+        - interactiveOAuth: [customer:read]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12299,6 +14070,7 @@ paths:
       summary: Update a business customer
       description: "Requires the `customer:update` scope."
       security:
+        - interactiveOAuth: [customer:update]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -12314,6 +14086,24 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
         "404":
           $ref: "#/components/responses/NotFoundResponse"
+    delete:
+      tags: [Interactive OAuth]
+      operationId: interactiveDeleteCustomersById
+      summary: Delete a customer
+      description: "Requires active sign-in and the member permissions for customer:delete."
+      security:
+        - interactiveOAuth: [customer:delete]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: Completed
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
   /v3/customers/{id}/update-tags:
     parameters:
       - $ref: "#/components/parameters/GenericId"
@@ -12324,6 +14114,7 @@ paths:
       summary: Update tags on a business customer
       description: "Requires the `customer:update` scope."
       security:
+        - interactiveOAuth: [customer:update]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -12452,6 +14243,7 @@ paths:
       summary: List WABA customer tags
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12468,6 +14260,7 @@ paths:
       summary: Create a WABA customer tag
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -12491,6 +14284,7 @@ paths:
       summary: Get a WABA customer tag
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12509,6 +14303,7 @@ paths:
       summary: Update a WABA customer tag
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -12531,6 +14326,7 @@ paths:
       summary: Delete a WABA customer tag
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12550,6 +14346,7 @@ paths:
       summary: List WABA accounts
       description: "Requires the `waba_account:list` scope."
       security:
+        - interactiveOAuth: [waba_account:list]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12718,6 +14515,7 @@ paths:
       summary: Upload WABA media
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -12764,6 +14562,7 @@ paths:
       summary: List WABA message templates
       description: "Requires the `waba_template_message:send` scope."
       security:
+        - interactiveOAuth: [waba_account:operate, waba_template_message:send]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12810,6 +14609,7 @@ paths:
       summary: List WABA quick replies
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12828,6 +14628,7 @@ paths:
       summary: Create a WABA quick reply
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -12854,6 +14655,7 @@ paths:
       summary: Update a WABA quick reply
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -12876,6 +14678,7 @@ paths:
       summary: Delete a WABA quick reply
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12901,6 +14704,7 @@ paths:
         parameter used by the customer message endpoints, such as `GET
         /v3/waba-accounts/{waba_unique_id}/customers/{wa_user_id}/messages`."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -12921,6 +14725,7 @@ paths:
       summary: Update a WABA customer
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -12947,6 +14752,7 @@ paths:
       summary: Send a WABA purchase message
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -12975,6 +14781,7 @@ paths:
         "Requires the `waba_account:operate` scope. Message payloads expose
         `sender_tag` and no longer expose `sender_type`."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       parameters:
@@ -13008,6 +14815,7 @@ paths:
         "Requires the `waba_account:operate` scope. Message payloads expose
         `sender_tag` and no longer expose `sender_type`."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       parameters:
@@ -13039,6 +14847,7 @@ paths:
         "Requires the `waba_account:operate` scope. Message payloads expose
         `sender_tag` and no longer expose `sender_type`."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -13059,6 +14868,7 @@ paths:
         "Requires the `waba_account:operate` scope. Message payloads expose
         `sender_tag` and no longer expose `sender_type`."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -13081,6 +14891,7 @@ paths:
       summary: Delete a WABA customer message
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       responses:
@@ -13162,6 +14973,7 @@ paths:
       summary: Send a WABA template message to a customer
       description: "Requires the `waba_account:operate` scope."
       security:
+        - interactiveOAuth: [waba_account:operate]
         - bearerAuth: []
         - apiKeyAuth: []
       requestBody:
@@ -15177,6 +16989,73 @@ paths:
           $ref: "#/components/responses/TooManyRequestsResponse"
 components:
   securitySchemes:
+    interactiveClient:
+      type: http
+      scheme: basic
+      description: The registered client ID and secret. Use only on the app server.
+    interactiveOAuth:
+      type: oauth2
+      description: |
+        Use a confidential interactive registration with an exact HTTPS /oauth/callback.
+        Start with openid, S256 PKCE, state and nonce. Validate identity, issuer and audience.
+        The business approves scopes and the current member must retain permission on every request.
+        Use optional_scope at sign-in to reuse registered, previously approved export scopes.
+        Request missing scopes in scope only when the user chooses the corresponding action.
+        See https://dev.scalev.com/docs/approve-sensitive-actions for incremental consent and verification.
+        This flow does not issue a background installation credential.
+      flows:
+        authorizationCode:
+          authorizationUrl: https://auth.scalev.com/oauth/login
+          tokenUrl: https://api.scalev.com/v3/delegated/token
+          scopes:
+            openid: Identify the signed-in member.
+            customer:list: List customer.
+            customer:read: Read customer.
+            customer:create: Create customer.
+            customer:update: Update customer.
+            customer:delete: Delete customer.
+            customer:export: Sensitive. Download customer data with customer:list and check approval.
+            order:list: Access the order selection for exports.
+            order:export: Sensitive. Download order data with order:list and check approval.
+            business_user:list: List business user.
+            business:read: Read business.
+            product:list: List product.
+            product:read: Read product.
+            file:create: Create file.
+            rule:list: List rule.
+            rule:read: Read rule.
+            rule:create: Create rule.
+            rule:update: Update rule.
+            rule:delete: Delete rule.
+            email_broadcast:create: Create email broadcast.
+            email_broadcast:delete: Delete email broadcast.
+            email_broadcast:list: List email broadcast.
+            email_broadcast:read: Read email broadcast.
+            email_broadcast:send: Send email broadcast.
+            email_broadcast:update: Update email broadcast.
+            email_broadcast_identity:create: Create email broadcast identity.
+            email_broadcast_identity:delete: Delete email broadcast identity.
+            email_broadcast_identity:list: List email broadcast identity.
+            email_broadcast_identity:read: Read email broadcast identity.
+            email_broadcast_recipient:list: List email broadcast recipient.
+            email_broadcast_template:create: Create email broadcast template.
+            email_broadcast_template:delete: Delete email broadcast template.
+            email_broadcast_template:list: List email broadcast template.
+            email_broadcast_template:read: Read email broadcast template.
+            email_broadcast_template:update: Update email broadcast template.
+            email_series:create: Create email series.
+            email_series:delete: Delete email series.
+            email_series:read: Read email series.
+            email_series:send: Send email series.
+            email_series:update: Update email series.
+            ses_credit:list: List ses credit.
+            ses_credit:read: Read ses credit.
+            volt:read: Read volt.
+            business:update: Update business.
+            business_transaction:read: Read business transaction.
+            waba_account:operate: Operate waba account.
+            waba_account:list: List waba account.
+            waba_template_message:send: Send waba template message.
     checkoutJourneyAuth:
       type: http
       scheme: bearer
