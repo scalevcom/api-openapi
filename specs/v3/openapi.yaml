@@ -19468,7 +19468,9 @@ components:
         id: {type: string, format: uuid}
         kind: {type: string}
         status: {type: string, enum: [queued, preparing, ready, failed, expired, deleted, immediate, provider]}
-        requester: {type: string}
+        requester:
+          type: string
+          description: Display name of the requester without internal database IDs. Names can repeat. Use can_download and can_retry to decide which actions to offer.
         requested_at: {type: string, format: date-time}
         filename: {type: string, nullable: true}
         prepared_at: {type: string, format: date-time, nullable: true}
@@ -19483,7 +19485,9 @@ components:
           items:
             type: object
             properties:
-              actor: {type: string}
+              actor:
+                type: string
+                description: Display name for this file access attempt without internal database IDs.
               at: {type: string, format: date-time}
               outcome: {type: string}
     LandingPagePhoneVerification:
