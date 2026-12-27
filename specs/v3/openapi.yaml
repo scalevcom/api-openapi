@@ -19489,7 +19489,17 @@ components:
                 type: string
                 description: Name of the person or app that tried to download the file.
               at: {type: string, format: date-time}
-              outcome: {type: string}
+              outcome:
+                type: string
+                description: |
+                  Result of this attempt. The file can remain ready after a failed transfer.
+                  A transfer starts with initiated or streaming. Sent means the file was sent
+                  to the browser. It does not confirm that the recipient saved it.
+                  Missing means the file could not be found. Interrupted means the transfer
+                  stopped early. Unknown means a final result could not be confirmed.
+                  Browser, redirected, link_issued and checked describe a local save request,
+                  a redirect, an issued download link and a file availability check.
+                enum: [initiated, streaming, sent, missing, interrupted, failed, denied, expired, unavailable, browser, redirected, link_issued, checked, unknown]
     LandingPagePhoneVerification:
       type: "object"
       required:
