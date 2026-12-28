@@ -25833,7 +25833,7 @@ components:
         courier_name:
           type: string
           description: Customer-facing courier name, separate from the service name.
-          example: Ninja Xpress
+          example: JNE
         service_code:
           type: string
           example: REG
@@ -28874,7 +28874,6 @@ components:
           items:
             description: Schema for a courier code
             enum:
-              - ninja
               - ide
               - sicepat
               - sap
@@ -30263,7 +30262,6 @@ components:
           enum:
             - mengantar
             - lincah
-            - ninja
           nullable: true
           type: string
         metadata:
@@ -32417,7 +32415,6 @@ components:
           enum:
             - mengantar
             - lincah
-            - ninja
           nullable: true
           type: string
         shipping_cost:
@@ -32783,7 +32780,6 @@ components:
           enum:
             - mengantar
             - lincah
-            - ninja
           nullable: true
           type: string
         shipment_receipt:
