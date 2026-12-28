@@ -26196,6 +26196,7 @@ components:
           type: string
         link:
           type: string
+          description: For files hosted outside Scalev, this is the original link provided by the seller.
         password:
           type: string
           description: May be empty.
