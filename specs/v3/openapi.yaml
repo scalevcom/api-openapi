@@ -9677,8 +9677,11 @@ paths:
         separate date ranges and paginate through each one.
 
         If you omit both dates, the list covers the latest 62 days or all
-        available history if it is shorter. An exact order ID lookup without
-        dates searches all available history.
+        available history if it is shorter. To search all available history,
+        omit both dates and provide one complete, valid order ID. Use either
+        `order_id` or `search` with `search_field=order_id`. Other filters,
+        such as status, still apply. Multiple IDs and incomplete or invalid
+        IDs use the same date range as other searches.
 
         All API keys and OAuth apps for a business share the limits for
         `search_field=customer_email`. You can make up to 6 searches in any
@@ -9861,7 +9864,9 @@ paths:
               - "true"
               - "false"
             type: string
-        - description: Filter orders by specific order ID
+        - description: |
+            Match an order ID exactly. For a single ID lookup across all
+            available dates, omit `search` and both order creation dates.
           in: query
           name: order_id
           required: false
