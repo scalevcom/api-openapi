@@ -9680,9 +9680,15 @@ paths:
         available history if it is shorter. An exact order ID lookup without
         dates searches all available history.
 
-        If you receive HTTP 429 while running multiple order or customer searches,
-        wait for the number of seconds in `Retry-After` before retrying. If the
-        header is missing, increase the delay between retries.
+        All API keys and OAuth apps for a business share the limits for
+        `search_field=customer_email`. You can make up to 6 searches in any
+        10 seconds and 30 in any 60 seconds. Of those 30, up to 6 can use a
+        search term shorter than 5 characters. Changing the product or the
+        date range does not reset these limits.
+
+        If you receive HTTP 429, wait for the number of seconds in
+        `Retry-After` before retrying. If the header is missing, increase
+        the delay between retries.
       parameters:
         - description: "Number of items per page (default: 25, max: 25)"
           in: query
