@@ -9660,15 +9660,29 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListOrdersResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
-      description:
-        "Requires the `order:list` scope. Retrieves a paginated list of
-        orders with optional filtering. The data is sorted by created_at in
-        descending order and cannot be changed. Uses cursor-based pagination
-        with default page size of 25 and maximum of 25."
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+      description: |
+        Requires the `order:list` scope. Orders appear newest first. Each page
+        contains up to 25 orders.
+
+        Choose any period in the business’s available order history. The start
+        and end dates can be up to 62 days apart. For a longer period, request
+        separate date ranges and paginate through each one.
+
+        If you omit both dates, the list covers the latest 62 days or all
+        available history if it is shorter. An exact order ID lookup without
+        dates searches all available history.
+
+        If you receive HTTP 429 while running multiple order or customer searches,
+        wait for the number of seconds in `Retry-After` before retrying. If the
+        header is missing, increase the delay between retries.
       parameters:
         - description: "Number of items per page (default: 25, max: 25)"
           in: query
@@ -9734,13 +9748,26 @@ paths:
               - retailer
               - fulfillment_provider
             type: string
-        - description: Filter orders by draft time until (ISO 8601 format)
+        - description: |
+            First order creation date, inclusive. Use an ISO 8601 date or
+            timestamp. If you omit `draft_time_until`, the period ends 62 days
+            after this date or today, whichever comes first.
+          in: query
+          name: draft_time_since
+          required: false
+          schema:
+            type: string
+            example: "2025-01-01"
+        - description: |
+            Last order creation date, inclusive. Use an ISO 8601 date or
+            timestamp. If you omit `draft_time_since`, the period starts
+            62 days before this date.
           in: query
           name: draft_time_until
           required: false
           schema:
-            format: datetime
             type: string
+            example: "2025-02-28"
         - description: Filter orders by confirmed time since (ISO 8601 format)
           in: query
           name: confirmed_time_since
@@ -9807,7 +9834,13 @@ paths:
           required: false
           schema:
             type: string
-        - description: Filter orders containing a specific product ID
+        - description: Filter orders by customer ID.
+          in: query
+          name: customer_id
+          required: false
+          schema:
+            type: string
+        - description: Filter orders containing any of the specified product IDs. Separate multiple IDs with commas.
           in: query
           name: product_id
           required: false
@@ -13898,11 +13931,23 @@ paths:
         - Business Customers
       operationId: listBusinessCustomers
       summary: List business customers
-      description: "Requires the `customer:list` scope."
+      description: |
+        Requires the `customer:list` scope.
+
+        If you receive HTTP 429 while running multiple order or customer searches,
+        wait for the number of seconds in `Retry-After` before retrying. If the
+        header is missing, increase the delay between retries.
       security:
         - interactiveOAuth: [customer:list]
         - bearerAuth: []
         - apiKeyAuth: []
+      parameters:
+        - description: Search by customer name, email address or phone number.
+          in: query
+          name: search
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
@@ -13910,6 +13955,8 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
     post:
       tags:
         - Business Customers
@@ -13937,11 +13984,23 @@ paths:
         - Business Customers
       operationId: countBusinessCustomers
       summary: Count business customers
-      description: "Requires the `customer:list` scope."
+      description: |
+        Requires the `customer:list` scope.
+
+        If you receive HTTP 429 while running multiple order or customer searches,
+        wait for the number of seconds in `Retry-After` before retrying. If the
+        header is missing, increase the delay between retries.
       security:
         - interactiveOAuth: [customer:list]
         - bearerAuth: []
         - apiKeyAuth: []
+      parameters:
+        - description: Search by customer name, email address or phone number.
+          in: query
+          name: search
+          required: false
+          schema:
+            type: string
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -13949,6 +14008,8 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
   /v3/customers/upload:
     post:
       tags:
@@ -18702,6 +18763,10 @@ components:
     TooManyRequestsResponse:
       description: Too Many Requests. Storefront public requests using `X-Scalev-Storefront-Api-Key` or `X-Scalev-Guest-Token` are rate-limited as direct client/browser requests. Machine-authenticated business requests are rate-limited per API key or OAuth installation. Rate-limit responses may be plain text instead of the normal JSON error shape.
       headers:
+        Retry-After:
+          description: If present, wait this many seconds before retrying.
+          schema:
+            type: integer
         X-Ratelimit-Limit:
           description: Request limit for the bucket that applied to this response.
           schema:
