@@ -4488,7 +4488,10 @@ paths:
         - Storefront
       operationId: mergeGuestCart
       summary: Merge a guest cart into the authenticated customer cart
-      description: "Public storefront endpoint."
+      description: >
+        Matching variants and bundle price options share a line. If the
+        merged cart would exceed 50 lines, the request returns HTTP 400
+        and both carts keep their original items.
       security:
         - bearerAuth: []
       responses:
@@ -23682,6 +23685,11 @@ components:
           type: string
           format: binary
     CartItemRequest:
+      description: >
+        A cart can hold up to 50 line items. Each variant or bundle price
+        option counts as one line, regardless of quantity. At 50 lines you
+        can still increase the quantity of an existing item. Remove a line
+        before adding a different item.
       oneOf:
         - $ref: "#/components/schemas/CartVariantItemRequest"
         - $ref: "#/components/schemas/CartBundlePriceOptionItemRequest"
@@ -25427,8 +25435,12 @@ components:
     PagePublicOrderCreateRequest:
       type: object
       description: >
-        Landing page public order payload. Use `customer`, `destination`, and
-        one combined `items` list for checkout details. Pass the chosen option returned by
+        For `Scalev.checkout.createOrder`, use `customer`, `destination`, and
+        a combined `items` list. Direct order requests can supply separate
+        `ordervariants` and `orderbundles` lists. The combined limit is 50
+        lines. Each bundle counts once, and quantity does not affect the
+        line count. If the order exceeds the limit, the request returns
+        HTTP 400 and no order is created. Pass the chosen option returned by
         `shippingOptions` as `shipping_option`. The API ignores any supplied
         `page_unique_id` or `store_unique_id` and uses the path page plus the
         authenticated page API key instead.
@@ -25460,8 +25472,21 @@ components:
         items:
           type: array
           minItems: 1
+          maxItems: 50
           items:
             $ref: "#/components/schemas/PagePublicCheckoutItem"
+        ordervariants:
+          type: array
+          maxItems: 50
+          description: Counts toward the same 50-line limit as `orderbundles`.
+          items:
+            $ref: "#/components/schemas/PagePublicOrderVariantItem"
+        orderbundles:
+          type: array
+          maxItems: 50
+          description: Counts toward the same 50-line limit as `ordervariants`.
+          items:
+            $ref: "#/components/schemas/PagePublicOrderBundleItem"
         payment_method:
           type: string
           description: >
@@ -25601,6 +25626,7 @@ components:
         items:
           type: array
           minItems: 1
+          maxItems: 50
           items:
             $ref: "#/components/schemas/PagePublicCheckoutItem"
         destination:
