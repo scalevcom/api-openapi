@@ -9672,6 +9672,9 @@ paths:
         Requires the `order:list` scope. Orders appear newest first. Each page
         contains up to 25 orders.
 
+        If you receive HTTP 429, wait for the number of seconds in `Retry-After`
+        when present. Retry the same GET with the same filters and cursor.
+
         Choose any period in the business’s available order history. The start
         and end dates can be up to 62 days apart. For a longer period, request
         separate date ranges and paginate through each one.
@@ -10769,9 +10772,13 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
         "404":
           $ref: "#/components/responses/NotFoundResponse"
-      description:
-        "Requires the `order:read` scope. Retrieve detailed information
-        about a specific order."
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+      description: |
+        Requires the `order:read` scope. Retrieve detailed information about a specific order.
+
+        If you receive HTTP 429, wait for the number of seconds in `Retry-After`
+        when present. Retry the same GET with the same order ID.
     patch:
       tags:
         - Orders
@@ -18772,7 +18779,7 @@ components:
           schema:
             $ref: "#/components/schemas/ApiErrorResponse"
     TooManyRequestsResponse:
-      description: Too Many Requests. Storefront public requests using `X-Scalev-Storefront-Api-Key` or `X-Scalev-Guest-Token` are rate-limited as direct client/browser requests. Machine-authenticated business requests are rate-limited per API key or OAuth installation. Rate-limit responses may be plain text instead of the normal JSON error shape.
+      description: Too Many Requests. Storefront public requests using `X-Scalev-Storefront-Api-Key` or `X-Scalev-Guest-Token` are rate-limited as direct client/browser requests. Limits apply per API key or OAuth installation. Order reads may also share a temporary limit across a business’s API keys and OAuth apps. Rate-limit responses may be plain text instead of the normal JSON error shape.
       headers:
         Retry-After:
           description: If present, wait this many seconds before retrying.
