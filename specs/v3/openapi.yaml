@@ -33564,7 +33564,7 @@ components:
                 description: Variant Rich Description
                 type: string
               self_file_urls:
-                description: List of self file URLs
+                description: External download links for this variant. Scalev trims leading and trailing whitespace from each entry and skips blank entries.
                 items:
                   format: uri
                   type: string
@@ -34520,7 +34520,7 @@ components:
           description: Variant Rich Description
           type: string
         self_file_urls:
-          description: List of self file URLs
+          description: External download links for this variant. Scalev trims leading and trailing whitespace from each entry and skips blank entries.
           items:
             format: uri
             type: string
