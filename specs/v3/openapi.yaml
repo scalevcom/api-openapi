@@ -29,6 +29,11 @@ info:
     metadata is returned in `X-Ratelimit-*` headers, and `429` responses may be
     plain text.
 
+    For lists that support `next_cursor` and `previous_cursor`, send one
+    cursor at a time, exactly as returned by that list. An invalid cursor
+    or a request with both cursors returns HTTP 400. If you specify
+    `page_size`, send a single integer.
+
     Business OAuth requests require both the granted scope and the authorizing
     member's current permission for that action in the selected business.
     A missing permission returns 403 with `insufficient_scope`. Losing membership
@@ -4087,6 +4092,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/StorefrontItemListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "404":
           $ref: "#/components/responses/NotFoundResponse"
   /v3/stores/{store_id}/public/items/count:
@@ -5970,6 +5977,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/LandingPageCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -6047,6 +6056,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/LandingPageSimplifiedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -6400,6 +6411,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/LandingPageDisplayCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -6563,6 +6576,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/AnalyticsStandardEventCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -6601,6 +6616,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/AnalyticsStandardEventCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -6648,6 +6665,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/AnalyticsStandardEventCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -7282,6 +7301,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/MetaPixelCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -7415,6 +7436,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/TiktokPixelCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -7551,6 +7574,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/KwaiPixelCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -7684,6 +7709,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/GtmContainerCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -8015,6 +8042,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CustomerAddressListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
     post:
@@ -8341,6 +8370,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CustomerOrderListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
   /v3/stores/{store_id}/customers/me/orders/{id}:
@@ -8414,6 +8445,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListCustomerSubscriptionsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
       description:
@@ -8731,6 +8764,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/BusinessStoreCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -8866,6 +8901,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -9074,6 +9111,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/BusinessStoreProductCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -9123,6 +9162,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/BusinessStoreBundleCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -9398,6 +9439,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -9440,6 +9483,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/BusinessStoreSalesPersonCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -9482,6 +9527,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -9496,7 +9543,7 @@ paths:
         - Business Stores
       operationId: listBusinessStoreChannels
       summary: List channels for a business store
-      description: "Requires the `store:list` scope."
+      description: "Requires the `store:read` scope."
       security:
         - bearerAuth: []
         - apiKeyAuth: []
@@ -9522,6 +9569,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -10588,6 +10637,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListOrderUtmSourcesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -10614,6 +10665,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListOrderUtmMediumsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -10640,6 +10693,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListOrderUtmCampaignsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -10666,6 +10721,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListOrderUtmContentsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -10692,6 +10749,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListOrderUtmTermsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -11254,6 +11313,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListProductsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -11400,6 +11461,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListProductsSimplifiedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -11994,6 +12057,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListProductPartnersResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -12082,6 +12147,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListProductKnowledgeItemsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -12239,6 +12306,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListProductFollowUpChatsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -12443,6 +12512,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListVariantKnowledgeItemsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -12577,6 +12648,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListVariantDigitalProductFilesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -12683,6 +12756,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListProductTaxonomiesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -12848,9 +12923,15 @@ paths:
       security:
         - bearerAuth: []
         - apiKeyAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -13041,6 +13122,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListBundlesResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -13140,6 +13223,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListBundlesSimplifiedResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -13404,6 +13489,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListBundlePartnersResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -13521,6 +13608,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListBundleFollowUpChatsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -13651,6 +13740,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/ListBundlePriceOptionsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -13973,6 +14064,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -14228,6 +14321,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -14332,6 +14427,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -14629,6 +14726,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -14698,6 +14797,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -14793,6 +14894,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
@@ -14872,17 +14975,21 @@ paths:
         - $ref: "#/components/parameters/NextCursor"
         - $ref: "#/components/parameters/PreviousCursor"
         - description:
-            Primary-key ID of a WhatsApp message to center the first page
-            around. Cannot be used with `next_cursor` or `previous_cursor`. If not
-            found in this customer message list, `data` is empty.
+            Center the first page on the message with this UUID. Omit
+            `next_cursor` and `previous_cursor` when using `anchor_id`.
+            If the UUID is valid but the message is absent from this list,
+            `data` is empty.
           in: query
           name: anchor_id
           required: false
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
