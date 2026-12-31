@@ -74,7 +74,18 @@ tags:
       description: How subscriptions work.
       url: https://dev.scalev.com/docs/subscriptions-overview
   - name: Orders
-    description: Authenticated business order management endpoints.
+    description: >-
+      Authenticated business order management endpoints.
+
+
+      To send customers their digital products from your own backend, handle the
+      `order.status_changed` webhook event and read
+      `data.message_variables.digital_files` when `data.status` is `confirmed`.
+      It is one string with a `Product name: URL` entry per link, separated by
+      blank lines, and is empty when the order has no digital product links. In
+      this event, `message_variables` contains only `digital_files` and is
+      omitted for every other status. External product links are left out until
+      the order is confirmed, so do not rely on the value in `order.created`.
   - name: Storefront
     description:
       Public storefront catalog, guest cart, and guest checkout flows.
