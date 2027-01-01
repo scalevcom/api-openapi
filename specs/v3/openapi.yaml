@@ -3952,17 +3952,19 @@ paths:
       tags:
         - Business Users
       operationId: listBusinessUsers
-      summary: List authenticated user's business-user memberships
-      description:
-        Returns the authenticated caller's business-user memberships. This is a
-        user-scoped endpoint and does not use `b_uid` or selected-business
-        context. Results use regular v3 cursor pagination ordered by membership
-        ID descending by default. Use `sort_direction=asc` to list the earliest
-        business membership first.
+      summary: List business memberships
+      description: >-
+        Signed-in users can list their memberships. API keys and OAuth tokens
+        require the `business_user:list` scope. A key can only return its creator’s
+        membership in the key’s business. OAuth returns the authorizing member
+        for each enabled business where the token and member have permission.
+        API keys and OAuth tokens receive only the membership ID and business
+        summary. No `b_uid` is required. Results are ordered by descending membership ID.
+        Use `sort_direction=asc` to list the earliest membership first.
       security:
         - bearerAuth: []
         - apiKeyAuth: []
-        - scalevOAuth: []
+        - scalevOAuth: [business_user:list]
       parameters:
         - $ref: "#/components/parameters/PageSize"
         - $ref: "#/components/parameters/NextCursor"
@@ -5616,7 +5618,10 @@ paths:
         metadata of the OAuth application behind `client_id`: `client_id`,
         `name`, `description`, `logo_url`, `homepage_url` and `redirect_uri`.
         For registered and Client ID Metadata Document clients, these values
-        describe the Scalev OAuth application the registration is attached to.
+        describe the parent application. Use `client_registration.client_name`
+        to show which client is asking for access. The `client_registration`
+        object also includes the requesting `client_id` and validated
+        `redirect_uri`. Direct applications omit this object.
       parameters:
         - description: OAuth client ID.
           in: query
@@ -10999,8 +11004,8 @@ paths:
         "404":
           $ref: "#/components/responses/NotFoundResponse"
       description:
-        "Requires the `order:update` scope. Update the customer associated
-        with an order."
+        "Requires the `order:update` scope. Assign an order to another customer
+        in the same business."
   /v3/orders/{id}/shipment:
     parameters:
       - $ref: "#/components/parameters/OrderId"
@@ -21004,7 +21009,17 @@ components:
         data:
           type: array
           items:
-            $ref: "#/components/schemas/CurrentBusinessUser"
+            oneOf:
+              - $ref: "#/components/schemas/CurrentBusinessUser"
+              - type: object
+                description: Membership summary returned to API keys and OAuth tokens.
+                additionalProperties: false
+                required: [id, business]
+                properties:
+                  id:
+                    type: integer
+                  business:
+                    $ref: "#/components/schemas/CurrentBusinessUserBusiness"
         is_paginated:
           type: boolean
           enum:
