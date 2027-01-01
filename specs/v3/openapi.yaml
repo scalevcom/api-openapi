@@ -42,6 +42,11 @@ security: []
 tags:
   - name: Interactive OAuth
     description: Public operations for confidential apps acting as a signed-in business member.
+  - name: Email Marketing
+    description: >-
+      Broadcasts, templates, email series, automation rules and marketing sender
+      domains. Scheduling a broadcast or running a series sends real email and
+      uses email credit.
   - name: Transactional Email
     description: Transactional email and shared Mailev sender identities require Apps to be enabled for your business.
     externalDocs:
@@ -698,15 +703,26 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
   /v3/marketing-email-identities:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetMarketingEmailIdentities
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: listMarketingEmailIdentities
       summary: List marketing email identities
-      description: "Requires active sign-in and the member permissions for email_broadcast_identity:list."
+      description: >-
+        Requires the `email_broadcast_identity:list` scope. Lists the sender domains registered for email marketing and their verification state.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_identity:list]
         - interactiveOAuth: [email_broadcast_identity:list]
       parameters:
-        - {name: next_cursor, in: query, required: false, schema: {type: string}}
-        - {name: page_size, in: query, required: false, schema: {type: integer}}
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
+        - name: search
+          in: query
+          required: false
+          description: Search sender identities.
+          schema:
+            type: string
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
@@ -717,14 +733,21 @@ paths:
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostMarketingEmailIdentities
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: createMarketingEmailIdentity
       summary: Create a marketing email identity
-      description: "Requires active sign-in and the member permissions for email_broadcast_identity:create."
+      description: >-
+        Requires the `email_broadcast_identity:create` scope. Registers a sender domain. Add the returned DNS records at the domain provider before sending from it.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_identity:create]
         - interactiveOAuth: [email_broadcast_identity:create]
       requestBody:
-        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/MarketingEmailIdentityRequest"}
       responses:
         "201":
           $ref: "#/components/responses/SuccessResponse"
@@ -734,16 +757,22 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
   /v3/marketing-email-identities/{id}:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetMarketingEmailIdentitiesById
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: getMarketingEmailIdentity
       summary: Get a marketing email identity
-      description: "Requires active sign-in and the member permissions for email_broadcast_identity:read."
+      description: >-
+        Requires the `email_broadcast_identity:read` scope. Returns one sender domain with its verification records.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_identity:read]
         - interactiveOAuth: [email_broadcast_identity:read]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -753,34 +782,46 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
     delete:
-      tags: [Interactive OAuth]
-      operationId: interactiveDeleteMarketingEmailIdentitiesById
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: deleteMarketingEmailIdentity
       summary: Delete a marketing email identity
-      description: "Requires active sign-in and the member permissions for email_broadcast_identity:delete."
+      description: >-
+        Requires the `email_broadcast_identity:delete` scope. Deletes a sender domain. Email can no longer be sent from it.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_identity:delete]
         - interactiveOAuth: [email_broadcast_identity:delete]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "204":
-          description: Completed
+          $ref: "#/components/responses/NoContentResponse"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/marketing-email-identities/{id}/check:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetMarketingEmailIdentitiesCheck
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: checkMarketingEmailIdentity
       summary: Check a sender email address
-      description: "Requires active sign-in and the member permissions for email_broadcast_identity:read."
+      description: >-
+        Requires the `email_broadcast_identity:read` scope. Returns whether the sender domain exists in the business and is verified.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_identity:read]
         - interactiveOAuth: [email_broadcast_identity:read]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -790,16 +831,22 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/marketing-email-identities/{id}/mailketing-check:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetMarketingEmailIdentitiesMailketingCheck
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: checkMarketingEmailIdentityMailketing
       summary: Check Mailketing verification
-      description: "Requires active sign-in and the member permissions for email_broadcast_identity:read."
+      description: >-
+        Requires the `email_broadcast_identity:read` scope. Rechecks Mailketing verification and returns the updated sender domain.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_identity:read]
         - interactiveOAuth: [email_broadcast_identity:read]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -809,6 +856,8 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-broadcast-templates:
     get:
       tags: [Interactive OAuth]
@@ -906,15 +955,33 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
   /v3/email-broadcasts:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetEmailBroadcasts
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: listEmailBroadcasts
       summary: List email broadcasts
-      description: "Requires active sign-in and the member permissions for email_broadcast:list."
+      description: >-
+        Requires the `email_broadcast:list` scope. Lists broadcasts, pinned first and then newest first. Archived broadcasts are omitted unless `status` is `archived`.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast:list]
         - interactiveOAuth: [email_broadcast:list]
       parameters:
-        - {name: next_cursor, in: query, required: false, schema: {type: string}}
-        - {name: page_size, in: query, required: false, schema: {type: integer}}
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
+        - name: search
+          in: query
+          required: false
+          description: Search broadcasts.
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          description: Filter by broadcast status.
+          schema:
+            type: string
+            enum: [draft, scheduled, sending, sent, failed, archived]
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
@@ -925,14 +992,21 @@ paths:
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailBroadcasts
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: createEmailBroadcast
       summary: Create an email broadcast
-      description: "Requires active sign-in and the member permissions for email_broadcast:create."
+      description: >-
+        Requires the `email_broadcast:create` scope. Creates a draft broadcast. Nothing is sent until it is scheduled. A sender email, when provided, must use a verified sender domain. If `recipient_filter` has no inclusion rules, the broadcast targets every eligible customer.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast:create]
         - interactiveOAuth: [email_broadcast:create]
       requestBody:
-        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailBroadcastRequest"}
       responses:
         "201":
           $ref: "#/components/responses/SuccessResponse"
@@ -942,16 +1016,25 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
   /v3/email-broadcasts/recipient-count:
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailBroadcastsRecipientCount
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: countEmailBroadcastRecipients
       summary: Count matching broadcast recipients
-      description: "Requires active sign-in and the member permissions for email_broadcast:read."
+      description: >-
+        Requires the `email_broadcast:read` scope. Counts the customers that a recipient filter currently matches. Check this before scheduling. A filter without inclusion rules matches every eligible customer.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast:read]
         - interactiveOAuth: [email_broadcast:read]
       requestBody:
-        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailBroadcastRecipientCountRequest"}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -961,16 +1044,25 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
   /v3/email-broadcasts/render-preview:
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailBroadcastsRenderPreview
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: renderEmailBroadcastPreview
       summary: Render a broadcast preview
-      description: "Requires active sign-in and the member permissions for email_broadcast:read."
+      description: >-
+        Requires the `email_broadcast:read` scope. Renders broadcast content as HTML with sample customer values. Nothing is saved or sent.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast:read]
         - interactiveOAuth: [email_broadcast:read]
       requestBody:
-        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailBroadcastPreviewRequest"}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -980,16 +1072,22 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
   /v3/email-broadcasts/{id}:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetEmailBroadcastsById
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: getEmailBroadcast
       summary: Get an email broadcast
-      description: "Requires active sign-in and the member permissions for email_broadcast:read."
+      description: >-
+        Requires the `email_broadcast:read` scope. Returns one broadcast with its content, audience and delivery counts.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast:read]
         - interactiveOAuth: [email_broadcast:read]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -999,6 +1097,8 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
     put:
       tags: [Interactive OAuth]
       operationId: interactivePutEmailBroadcastsById
@@ -1019,36 +1119,80 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
-    delete:
-      tags: [Interactive OAuth]
-      operationId: interactiveDeleteEmailBroadcastsById
-      summary: Delete an email broadcast
-      description: "Requires active sign-in and the member permissions for email_broadcast:delete."
+    patch:
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: updateEmailBroadcast
+      summary: Update an email broadcast
+      description: >-
+        Requires the `email_broadcast:update` scope. Updates the provided broadcast fields. Split-test content can only be edited while the broadcast is a draft.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast:update]
+        - interactiveOAuth: [email_broadcast:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailBroadcastRequest"}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
+    delete:
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: deleteEmailBroadcast
+      summary: Delete an email broadcast
+      description: >-
+        Requires the `email_broadcast:delete` scope. Deletes a broadcast. A broadcast that is currently sending cannot be deleted.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast:delete]
         - interactiveOAuth: [email_broadcast:delete]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "204":
-          description: Completed
+          $ref: "#/components/responses/NoContentResponse"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-broadcasts/{id}/schedule:
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailBroadcastsSchedule
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: scheduleEmailBroadcast
       summary: Schedule an email broadcast
-      description: "Requires active sign-in and the member permissions for email_broadcast:send."
+      description: >-
+        Requires the `email_broadcast:send` scope. Schedules real email to every matching customer and uses email credit. A time that is not in the future starts sending immediately. The broadcast needs a subject, body, sender name and verified sender email. Confirm the audience and time with the user first.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast:send]
         - interactiveOAuth: [email_broadcast:send]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
-        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailBroadcastScheduleRequest"}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -1058,16 +1202,24 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
   /v3/email-broadcasts/{id}/archive:
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailBroadcastsArchive
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: archiveEmailBroadcast
       summary: Archive an email broadcast
-      description: "Requires active sign-in and the member permissions for email_broadcast:update."
+      description: >-
+        Requires the `email_broadcast:update` scope. Archives a broadcast. A broadcast that is currently sending cannot be archived.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast:update]
         - interactiveOAuth: [email_broadcast:update]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -1077,16 +1229,22 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-broadcasts/{id}/restore:
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailBroadcastsRestore
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: restoreEmailBroadcast
       summary: Restore an archived broadcast
-      description: "Requires active sign-in and the member permissions for email_broadcast:update."
+      description: >-
+        Requires the `email_broadcast:update` scope. Restores an archived broadcast.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast:update]
         - interactiveOAuth: [email_broadcast:update]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -1096,18 +1254,44 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-broadcasts/{email_broadcast_id}/recipients:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetEmailBroadcastsRecipients
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: listEmailBroadcastRecipients
       summary: List recipients of an email broadcast
-      description: "Requires active sign-in and the member permissions for email_broadcast_recipient:list."
+      description: >-
+        Requires the `email_broadcast_recipient:list` scope. Lists the recipients of a broadcast and their delivery state.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_recipient:list]
         - interactiveOAuth: [email_broadcast_recipient:list]
       parameters:
-        - {name: email_broadcast_id, in: path, required: true, schema: {type: string}}
-        - {name: next_cursor, in: query, required: false, schema: {type: string}}
-        - {name: page_size, in: query, required: false, schema: {type: integer}}
+        - {name: email_broadcast_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
+        - name: search
+          in: query
+          required: false
+          description: Search recipients.
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          description: Filter by recipient status.
+          schema:
+            type: string
+        - name: metric
+          in: query
+          required: false
+          description: Return only recipients counted by this metric.
+          schema:
+            type: string
+            enum: [delivered_count, opened_count, bounced_count, complained_count, failed_count]
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
@@ -1117,6 +1301,8 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/public-email-previews:
     post:
       tags: [Interactive OAuth]
@@ -1163,15 +1349,33 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
   /v3/email-series:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetEmailSeries
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: listEmailSeries
       summary: List email series
-      description: "Requires active sign-in and the member permissions for email_series:read."
+      description: >-
+        Requires the `email_series:read` scope. Lists email series, pinned first and then newest first.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:read]
         - interactiveOAuth: [email_series:read]
       parameters:
-        - {name: next_cursor, in: query, required: false, schema: {type: string}}
-        - {name: page_size, in: query, required: false, schema: {type: integer}}
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
+        - name: search
+          in: query
+          required: false
+          description: Search email series.
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          description: Filter by series status.
+          schema:
+            type: string
+            enum: [draft, active, paused]
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
@@ -1179,17 +1383,26 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailSeries
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: createEmailSeries
       summary: Create an email series
-      description: "Requires active sign-in and the member permissions for email_series:create."
+      description: >-
+        Requires the `email_series:create` scope. Creates a draft email series. Add messages before activating it.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:create]
         - interactiveOAuth: [email_series:create]
       requestBody:
-        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailSeriesCreateRequest"}
       responses:
         "201":
           $ref: "#/components/responses/SuccessResponse"
@@ -1197,18 +1410,26 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
   /v3/email-series/{id}:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetEmailSeriesById
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: getEmailSeries
       summary: Get an email series
-      description: "Requires active sign-in and the member permissions for email_series:read."
+      description: >-
+        Requires the `email_series:read` scope. Returns one email series with its messages and metrics.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:read]
         - interactiveOAuth: [email_series:read]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -1216,8 +1437,12 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
     put:
       tags: [Interactive OAuth]
       operationId: interactivePutEmailSeriesById
@@ -1238,34 +1463,79 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
-    delete:
-      tags: [Interactive OAuth]
-      operationId: interactiveDeleteEmailSeriesById
-      summary: Delete an email series
-      description: "Requires active sign-in and the member permissions for email_series:delete."
+    patch:
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: updateEmailSeries
+      summary: Update an email series
+      description: >-
+        Requires the `email_series:update` scope. Updates the provided series fields.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:update]
+        - interactiveOAuth: [email_series:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailSeriesUpdateRequest"}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
+    delete:
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: deleteEmailSeries
+      summary: Delete an email series
+      description: >-
+        Requires the `email_series:delete` scope. Deletes a series and stops its active enrollments. Automation rules that use the series lose that trigger, or are deleted when nothing else remains.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:delete]
         - interactiveOAuth: [email_series:delete]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "204":
-          description: Completed
+          $ref: "#/components/responses/NoContentResponse"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-series/{id}/relations:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetEmailSeriesRelations
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: listEmailSeriesRelations
       summary: List automation rules using an email series
-      description: "Requires active sign-in and the member permissions for email_series:read."
+      description: >-
+        Requires the `email_series:read` scope. Lists the automation rules that change if the series is deleted.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:read]
         - interactiveOAuth: [email_series:read]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -1273,18 +1543,26 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-series/{id}/activate:
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailSeriesActivate
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: activateEmailSeries
       summary: Activate an email series
-      description: "Requires active sign-in and the member permissions for email_series:send."
+      description: >-
+        Requires the `email_series:send` scope. Activates a series so enrolled contacts receive real email that uses email credit. The series needs a sender name and verified sender email. Confirm with the user first.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:send]
         - interactiveOAuth: [email_series:send]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -1292,18 +1570,26 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-series/{id}/pause:
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailSeriesPause
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: pauseEmailSeries
       summary: Pause an email series
-      description: "Requires active sign-in and the member permissions for email_series:send."
+      description: >-
+        Requires the `email_series:send` scope. Pauses delivery of an active series. Confirm with the user first.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:send]
         - interactiveOAuth: [email_series:send]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -1311,18 +1597,26 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-series/{id}/resume:
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailSeriesResume
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: resumeEmailSeries
       summary: Resume an email series
-      description: "Requires active sign-in and the member permissions for email_series:send."
+      description: >-
+        Requires the `email_series:send` scope. Resumes a paused series so enrolled contacts receive real email that uses email credit. Confirm with the user first.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:send]
         - interactiveOAuth: [email_series:send]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "200":
           $ref: "#/components/responses/SuccessResponse"
@@ -1330,20 +1624,31 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-series/{id}/emails:
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailSeriesEmails
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: addEmailSeriesMessage
       summary: Add a message to an email series
-      description: "Requires active sign-in and the member permissions for email_series:create."
+      description: >-
+        Requires the `email_series:create` scope. Adds a message to the end of a series.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:create]
         - interactiveOAuth: [email_series:create]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
-        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailSeriesMessageRequest"}
       responses:
         "201":
           $ref: "#/components/responses/SuccessResponse"
@@ -1351,8 +1656,14 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
   /v3/email-series/{id}/emails/reorder:
     put:
       tags: [Interactive OAuth]
@@ -1374,6 +1685,39 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+    patch:
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: reorderEmailSeriesMessages
+      summary: Reorder messages in an email series
+      description: >-
+        Requires the `email_series:update` scope. Reorders the messages. `order` must contain every current message ID exactly once.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:update]
+        - interactiveOAuth: [email_series:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailSeriesReorderRequest"}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
   /v3/email-series/{id}/emails/{email_id}:
     put:
       tags: [Interactive OAuth]
@@ -1396,37 +1740,97 @@ paths:
           $ref: "#/components/responses/UnauthorizedResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
-    delete:
-      tags: [Interactive OAuth]
-      operationId: interactiveDeleteEmailSeriesEmailsById
-      summary: Remove a message from an email series
-      description: "Requires active sign-in and the member permissions for email_series:update."
+    patch:
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: updateEmailSeriesMessage
+      summary: Update a message in an email series
+      description: >-
+        Requires the `email_series:update` scope. Updates the provided message fields. Delay and enabled changes also affect contacts already enrolled.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:update]
         - interactiveOAuth: [email_series:update]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
-        - {name: email_id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: email_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailSeriesMessageRequest"}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
+    delete:
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: removeEmailSeriesMessage
+      summary: Remove a message from an email series
+      description: >-
+        Requires the `email_series:update` scope. Removes a message from a series.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:update]
+        - interactiveOAuth: [email_series:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: email_id, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
         "204":
-          description: Completed
+          $ref: "#/components/responses/NoContentResponse"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-series/{id}/stats/recipients:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetEmailSeriesStatsRecipients
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: listEmailSeriesMetricRecipients
       summary: List recipients of an email series by metric
-      description: "Requires active sign-in and the member permissions for email_series:read."
+      description: >-
+        Requires the `email_series:read` scope. Lists the contacts or deliveries counted by a series metric.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:read]
         - interactiveOAuth: [email_series:read]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
-        - {name: next_cursor, in: query, required: false, schema: {type: string}}
-        - {name: page_size, in: query, required: false, schema: {type: integer}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
+        - name: metric
+          in: query
+          required: true
+          description: Metric to inspect.
+          schema:
+            type: string
+            enum: [total_enrolled, active_contacts, completed_contacts, cancelled_contacts, total_sends, sent_count, failed_count, skipped_count, delivered_count, bounced_count, complained_count, opened_count]
+        - name: search
+          in: query
+          required: false
+          description: Search recipients.
+          schema:
+            type: string
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
@@ -1434,21 +1838,43 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-series/{id}/emails/{email_id}/stats/recipients:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetEmailSeriesEmailsStatsRecipientsByEmail
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: listEmailSeriesMessageMetricRecipients
       summary: List recipients of a series message by metric
-      description: "Requires active sign-in and the member permissions for email_series:read."
+      description: >-
+        Requires the `email_series:read` scope. Lists the deliveries counted by a metric of one series message.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:read]
         - interactiveOAuth: [email_series:read]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
-        - {name: email_id, in: path, required: true, schema: {type: string}}
-        - {name: next_cursor, in: query, required: false, schema: {type: string}}
-        - {name: page_size, in: query, required: false, schema: {type: integer}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: email_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
+        - name: metric
+          in: query
+          required: true
+          description: Metric to inspect.
+          schema:
+            type: string
+            enum: [total_sends, sent_count, failed_count, skipped_count, delivered_count, bounced_count, complained_count, opened_count]
+        - name: search
+          in: query
+          required: false
+          description: Search recipients.
+          schema:
+            type: string
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
@@ -1456,20 +1882,36 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-series/{id}/contacts:
     get:
-      tags: [Interactive OAuth]
-      operationId: interactiveGetEmailSeriesContacts
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: listEmailSeriesContacts
       summary: List enrolled contacts
-      description: "Requires active sign-in and the member permissions for email_series:read."
+      description: >-
+        Requires the `email_series:read` scope. Lists the contacts enrolled in a series.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:read]
         - interactiveOAuth: [email_series:read]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
-        - {name: next_cursor, in: query, required: false, schema: {type: string}}
-        - {name: page_size, in: query, required: false, schema: {type: integer}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
+        - name: status
+          in: query
+          required: false
+          description: Filter by enrollment status.
+          schema:
+            type: string
+            enum: [active, completed, cancelled]
       responses:
         "200":
           $ref: "#/components/responses/PaginatedCollectionResponse"
@@ -1477,19 +1919,30 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
     post:
-      tags: [Interactive OAuth]
-      operationId: interactivePostEmailSeriesContacts
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: enrollEmailSeriesContact
       summary: Enroll a contact in an email series
-      description: "Requires active sign-in and the member permissions for email_series:send."
+      description: >-
+        Requires the `email_series:send` scope. Enrolls one customer. In an active series the customer receives real email that uses email credit. Confirm with the user first.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:send]
         - interactiveOAuth: [email_series:send]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
-        $ref: "#/components/requestBodies/GenericJsonRequestBody"
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailSeriesEnrollmentRequest"}
       responses:
         "201":
           $ref: "#/components/responses/SuccessResponse"
@@ -1497,8 +1950,14 @@ paths:
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
   /v3/email-series/{id}/contacts/upload:
     post:
       tags: [Interactive OAuth]
@@ -1522,24 +1981,32 @@ paths:
           $ref: "#/components/responses/ForbiddenResponse"
   /v3/email-series/{id}/contacts/{customer_id}:
     delete:
-      tags: [Interactive OAuth]
-      operationId: interactiveDeleteEmailSeriesContactsById
+      tags: [Email Marketing, Interactive OAuth]
+      operationId: unenrollEmailSeriesContact
       summary: Remove a contact from an email series
-      description: "Requires active sign-in and the member permissions for email_series:send."
+      description: >-
+        Requires the `email_series:send` scope. Stops the active enrollment of a customer in a series.
       security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_series:send]
         - interactiveOAuth: [email_series:send]
       parameters:
-        - {name: id, in: path, required: true, schema: {type: string}}
-        - {name: customer_id, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: customer_id, in: path, required: true, schema: {type: integer}}
       responses:
         "204":
-          description: Completed
+          $ref: "#/components/responses/NoContentResponse"
         "400":
           $ref: "#/components/responses/BadRequestResponse"
         "401":
           $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
         "403":
           $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/rules:
     get:
       tags: [Interactive OAuth]
@@ -2003,6 +2470,331 @@ paths:
         "404": { description: Resource unavailable }
         "409": { description: Email is no longer scheduled }
         "429": { description: Rate limit or daily allowance reached }
+  /v3/email-templates:
+    get:
+      tags: [Email Marketing]
+      operationId: listEmailTemplates
+      summary: List email templates
+      description: >-
+        Requires the `email_broadcast_template:list` scope. Lists reusable broadcast templates, newest first.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_template:list]
+      parameters:
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
+        - name: search
+          in: query
+          required: false
+          description: Search by template name or subject.
+          schema:
+            type: string
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    post:
+      tags: [Email Marketing]
+      operationId: createEmailTemplate
+      summary: Create an email template
+      description: >-
+        Requires the `email_broadcast_template:create` scope. Creates a reusable broadcast template. The name must be unique in the business.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_template:create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailTemplateCreateRequest"}
+      responses:
+        "201":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
+  /v3/email-templates/{id}:
+    get:
+      tags: [Email Marketing]
+      operationId: getEmailTemplate
+      summary: Get an email template
+      description: >-
+        Requires the `email_broadcast_template:read` scope. Returns one template with its content.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_template:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+    patch:
+      tags: [Email Marketing]
+      operationId: updateEmailTemplate
+      summary: Update an email template
+      description: >-
+        Requires the `email_broadcast_template:update` scope. Updates the provided template fields.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_template:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailTemplateUpdateRequest"}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
+    delete:
+      tags: [Email Marketing]
+      operationId: deleteEmailTemplate
+      summary: Delete an email template
+      description: >-
+        Requires the `email_broadcast_template:delete` scope. Deletes a template.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [email_broadcast_template:delete]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContentResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/email-automations:
+    get:
+      tags: [Email Marketing]
+      operationId: listEmailAutomations
+      summary: List email automations
+      description: >-
+        Requires the `rule:list` scope. Lists automation rules, newest first.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [rule:list]
+      parameters:
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+    post:
+      tags: [Email Marketing]
+      operationId: createEmailAutomation
+      summary: Create an email automation
+      description: >-
+        Requires the `rule:create` scope. Creates an automation rule. It is active immediately unless `is_active` is `false`, and an active rule sends real email that uses email credit when a trigger matches. Create it inactive unless the user asked to start it.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [rule:create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailAutomationCreateRequest"}
+      responses:
+        "201":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
+  /v3/email-automations/{id}:
+    get:
+      tags: [Email Marketing]
+      operationId: getEmailAutomation
+      summary: Get an email automation
+      description: >-
+        Requires the `rule:read` scope. Returns one automation rule with its triggers and activity.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [rule:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+    patch:
+      tags: [Email Marketing]
+      operationId: updateEmailAutomation
+      summary: Update an email automation
+      description: >-
+        Requires the `rule:update` scope. Updates the provided rule fields. `triggers` replaces the whole list; include an existing trigger ID to keep it. Changes to an active rule apply to future events.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [rule:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EmailAutomationUpdateRequest"}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+        "422":
+          $ref: "#/components/responses/ValidationFailedResponse"
+    delete:
+      tags: [Email Marketing]
+      operationId: deleteEmailAutomation
+      summary: Delete an email automation
+      description: >-
+        Requires the `rule:delete` scope. Deletes an automation rule.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [rule:delete]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          $ref: "#/components/responses/NoContentResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/email-automations/{id}/executions:
+    get:
+      tags: [Email Marketing]
+      operationId: listEmailAutomationExecutions
+      summary: List email automation executions
+      description: >-
+        Requires the `rule:read` scope. Lists the runs of an automation rule, newest first.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [rule:read]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/NextCursor"
+        - $ref: "#/components/parameters/PreviousCursor"
+      responses:
+        "200":
+          $ref: "#/components/responses/PaginatedCollectionResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
+  /v3/email-automations/{id}/toggle:
+    post:
+      tags: [Email Marketing]
+      operationId: toggleEmailAutomation
+      summary: Toggle an email automation
+      description: >-
+        Requires the `rule:update` scope. Switches a rule between active and inactive. Read the rule first: an active rule sends real email that uses email credit when a trigger matches.
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+        - scalevOAuth: [rule:update]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          $ref: "#/components/responses/SuccessResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedResponse"
+        "402":
+          $ref: "#/components/responses/PaymentRequiredResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenResponse"
+        "404":
+          $ref: "#/components/responses/NotFoundResponse"
   /v3/email-events:
     get:
       tags: [Transactional Email]
@@ -17414,6 +18206,29 @@ components:
             email_broadcast_identity:list: List business sender identities shared with Mailev.
             email_broadcast_identity:create: Add a business sender domain.
             email_broadcast_identity:read: Read verification and DNS records.
+            email_broadcast_identity:delete: Delete a business sender domain.
+            email_broadcast:list: List email broadcasts.
+            email_broadcast:read: View email broadcasts, previews and recipient counts.
+            email_broadcast:create: Create email broadcasts.
+            email_broadcast:update: Update, archive and restore email broadcasts.
+            email_broadcast:delete: Delete email broadcasts.
+            email_broadcast:send: Schedule email broadcasts for delivery.
+            email_broadcast_recipient:list: List email broadcast recipients.
+            email_broadcast_template:list: List email templates.
+            email_broadcast_template:read: View email templates.
+            email_broadcast_template:create: Create email templates.
+            email_broadcast_template:update: Update email templates.
+            email_broadcast_template:delete: Delete email templates.
+            email_series:read: View email series, contacts and metrics.
+            email_series:create: Create email series and messages.
+            email_series:update: Update email series and messages.
+            email_series:delete: Delete email series.
+            email_series:send: Activate, pause and resume email series and manage enrollments.
+            rule:list: List email automations.
+            rule:read: View email automations and their runs.
+            rule:create: Create email automations.
+            rule:update: Update and toggle email automations.
+            rule:delete: Delete email automations.
             hosted_app:list: List apps.
             hosted_app:create: Create apps.
             hosted_app:update: Rename apps, issue Git credentials and upload Preview files.
@@ -23692,6 +24507,204 @@ components:
         errors:
           $ref: "#/components/schemas/FlexibleValue"
       additionalProperties: false
+    MarketingEmailIdentityRequest:
+      type: object
+      required: [name, email]
+      properties:
+        name: {type: string, description: Display name of the sender identity.}
+        email: {type: string, maxLength: 253, description: "Sender domain without a mailbox name, for example mail.example.com."}
+    EmailContentHeader:
+      type: object
+      description: "Email header. Example: {\"logo\": \"https://example.com/logo.png\"}."
+      properties:
+        logo: {type: string, description: Public URL of the header logo.}
+    EmailContentFooter:
+      type: object
+      description: Email footer. The unsubscribe link is added automatically.
+      properties:
+        body: {type: string, description: Footer HTML.}
+        address: {type: string, description: Postal address. The business address is used when blank.}
+    EmailRecipientFilter:
+      type: object
+      description: >-
+        Audience rules. Customers matching any inclusion rule are selected, then
+        customers matching an exclusion rule are removed. Without inclusion rules,
+        every eligible customer is selected. Unsubscribed, bounced and complained
+        customers are always left out.
+      properties:
+        rules:
+          type: array
+          items: {$ref: "#/components/schemas/EmailRecipientFilterRule"}
+      example:
+        rules:
+          - {type: product, products: [123], statuses: [completed]}
+          - {type: attribute, field: tags, op: contains, value: [vip], is_exclude_filter: true}
+    EmailRecipientFilterRule:
+      type: object
+      required: [type]
+      description: >-
+        `product` rules need `products` and `statuses`. `attribute` rules need
+        `field`, `op` and `value`. `email_series` rules need `email_series_ids`.
+      properties:
+        type: {type: string, enum: [product, attribute, email_series]}
+        is_exclude_filter: {type: boolean, default: false}
+        products: {type: array, items: {type: integer}, description: Product IDs the customer ordered.}
+        statuses: {type: array, items: {type: string}, description: Order statuses that count as a match.}
+        field: {type: string, enum: [tags]}
+        op: {type: string, enum: [contains]}
+        value: {type: array, items: {type: string}, description: Customer tag names.}
+        email_series_ids: {type: array, items: {type: string, format: uuid}}
+    EmailBroadcastRequest:
+      type: object
+      properties:
+        subject: {type: string}
+        preview_text: {type: string, maxLength: 120, nullable: true}
+        body: {type: string, description: "Email HTML. Supports %first_name%, %last_name%, %full_name%, %email% and %phone_number%."}
+        header: {$ref: "#/components/schemas/EmailContentHeader"}
+        footer: {$ref: "#/components/schemas/EmailContentFooter"}
+        recipient_filter: {$ref: "#/components/schemas/EmailRecipientFilter"}
+        sender_name: {type: string}
+        sender_email: {type: string, format: email, description: Address on a verified sender domain.}
+        reply_to_email: {type: string, format: email, nullable: true}
+        is_pinned: {type: boolean}
+        split_test:
+          type: object
+          nullable: true
+          required: [subject]
+          description: Tests a second subject on part of the audience before sending the winner to the rest.
+          properties:
+            subject: {type: string}
+            sample_percentage: {type: integer, minimum: 1, maximum: 99, default: 60}
+            wait_hours: {type: integer, minimum: 1, maximum: 168, default: 4}
+            metric: {type: string, enum: [unique_open_rate], default: unique_open_rate}
+    EmailBroadcastRecipientCountRequest:
+      type: object
+      required: [recipient_filter]
+      properties:
+        recipient_filter: {$ref: "#/components/schemas/EmailRecipientFilter"}
+    EmailBroadcastPreviewRequest:
+      type: object
+      properties:
+        preview_text: {type: string}
+        body: {type: string}
+        header: {$ref: "#/components/schemas/EmailContentHeader"}
+        footer: {$ref: "#/components/schemas/EmailContentFooter"}
+    EmailBroadcastScheduleRequest:
+      type: object
+      required: [scheduled_at]
+      properties:
+        scheduled_at: {type: string, format: date-time, description: Delivery time with a UTC offset.}
+    EmailTemplateCreateRequest:
+      type: object
+      required: [name, subject, body]
+      properties: &emailTemplateProperties
+        name: {type: string}
+        subject: {type: string}
+        body: {type: string, description: Email HTML.}
+        header: {$ref: "#/components/schemas/EmailContentHeader"}
+        footer: {$ref: "#/components/schemas/EmailContentFooter"}
+    EmailTemplateUpdateRequest:
+      type: object
+      properties: *emailTemplateProperties
+    EmailSeriesUpdateRequest:
+      type: object
+      properties:
+        name: {type: string}
+        description: {type: string, nullable: true}
+        sender_name: {type: string}
+        sender_email: {type: string, format: email, description: Address on a verified sender domain.}
+        reply_to_email: {type: string, format: email, nullable: true}
+        header: {$ref: "#/components/schemas/EmailContentHeader"}
+        footer: {$ref: "#/components/schemas/EmailContentFooter"}
+        exclude_config:
+          allOf: [{$ref: "#/components/schemas/EmailRecipientFilter"}]
+          description: Rules matching customers that must not receive the series. Without rules, no customer is excluded.
+        is_pinned: {type: boolean}
+    EmailSeriesCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string}
+        description: {type: string, nullable: true}
+        is_evergreen: {type: boolean, default: false, description: Can only be set when the series is created.}
+        sender_name: {type: string}
+        sender_email: {type: string, format: email, description: Address on a verified sender domain.}
+        reply_to_email: {type: string, format: email, nullable: true}
+        header: {$ref: "#/components/schemas/EmailContentHeader"}
+        footer: {$ref: "#/components/schemas/EmailContentFooter"}
+        exclude_config:
+          allOf: [{$ref: "#/components/schemas/EmailRecipientFilter"}]
+          description: Rules matching customers that must not receive the series. Without rules, no customer is excluded.
+        is_pinned: {type: boolean}
+    EmailSeriesMessageRequest:
+      type: object
+      properties:
+        subject: {type: string}
+        preview_text: {type: string, maxLength: 120, nullable: true}
+        body: {type: string, description: Email HTML.}
+        delay_value: {type: integer, minimum: 0, default: 0, description: Wait before this message is sent.}
+        delay_unit: {type: string, enum: [minute, hour, day], default: day}
+        is_enabled: {type: boolean, default: true, description: Disabled messages are skipped.}
+        exclude_config:
+          allOf: [{$ref: "#/components/schemas/EmailRecipientFilter"}]
+          description: Rules matching customers that must not receive this message. Without rules, no customer is excluded.
+    EmailSeriesReorderRequest:
+      type: object
+      required: [order]
+      properties:
+        order: {type: array, items: {type: string, format: uuid}, description: Every message ID in the new order.}
+    EmailSeriesEnrollmentRequest:
+      type: object
+      required: [customer_id]
+      properties:
+        customer_id: {type: integer}
+    EmailAutomationTrigger:
+      type: object
+      required: [trigger_type, trigger_config]
+      properties:
+        id: {type: string, format: uuid, description: Existing trigger ID. Omit it for a new trigger.}
+        trigger_type: {type: string, enum: [ORDER, EMAIL_SERIES_COMPLETED]}
+        trigger_config:
+          type: object
+          description: ORDER needs product_id and order_status. EMAIL_SERIES_COMPLETED needs email_series_id.
+          properties:
+            product_id: {type: integer}
+            order_status: {type: string}
+            email_series_id: {type: string, format: uuid}
+            delay_value: {type: integer, minimum: 0}
+            delay_unit: {type: string, enum: [minute, hour, day]}
+    EmailAutomationActionConfig:
+      type: object
+      description: >-
+        SEND_EMAIL needs subject, body, sender_name and sender_email.
+        SUBSCRIBE_TO_EMAIL_SERIES needs email_series_id.
+      properties:
+        subject: {type: string}
+        preview_text: {type: string, maxLength: 120}
+        body: {type: string}
+        header: {$ref: "#/components/schemas/EmailContentHeader"}
+        footer: {$ref: "#/components/schemas/EmailContentFooter"}
+        sender_name: {type: string}
+        sender_email: {type: string, format: email}
+        reply_to_email: {type: string, format: email}
+        email_series_id: {type: string, format: uuid}
+    EmailAutomationCreateRequest:
+      type: object
+      required: [name, triggers, action_type, action_config]
+      properties: &emailAutomationProperties
+        name: {type: string}
+        is_active: {type: boolean, description: New rules are active unless this is false.}
+        triggers:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: The rule runs when any trigger matches.
+          items: {$ref: "#/components/schemas/EmailAutomationTrigger"}
+        action_type: {type: string, enum: [SEND_EMAIL, SUBSCRIBE_TO_EMAIL_SERIES]}
+        action_config: {$ref: "#/components/schemas/EmailAutomationActionConfig"}
+    EmailAutomationUpdateRequest:
+      type: object
+      properties: *emailAutomationProperties
     GenericJsonObject:
       type: object
       additionalProperties: true
