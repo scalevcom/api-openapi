@@ -120,6 +120,16 @@ tags:
     externalDocs:
       description: Read the Web Analytics guide.
       url: https://dev.scalev.com/docs/web-analytics
+  - name: Shipping Providers
+    description: >-
+      Connect your shipping plugin to the Scalev API. Shipping rates provide checkout quotes.
+      Shipment booking covers waybills, pickups and cancellations. Tracking reports shipment
+      status updates. Fulfillment covers warehousing, inventory, picking and packing.
+      Sign each request with your provider key. Merchant API keys, OAuth access tokens and
+      user sessions are refused.
+    externalDocs:
+      description: Build a shipping plugin.
+      url: https://dev.scalev.com/docs/shipping-providers-overview
   - name: Customer Privacy
     description: Business-wide country-based consent configuration and optimistic revision updates.
     externalDocs:
@@ -16973,6 +16983,218 @@ paths:
                 error: The subscription is not active or is not set to cancel at period end
         "429":
           $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/shipping-providers/catalog:
+    get:
+      tags:
+        - Shipping Providers
+      operationId: listShippingProviderCatalog
+      summary: List courier services
+      description: Lists the couriers and services Scalev supports, with the codes a plugin uses in its
+        manifest, rates and bookings. Retired entries stay in the list with is_active false. The
+        version changes when any entry changes.
+      externalDocs:
+        description: Map your courier services.
+        url: https://dev.scalev.com/docs/shipping-providers-register-plugin
+      security:
+        - shippingProviderSignature: []
+      parameters:
+        - $ref: "#/components/parameters/ShippingProviderSignatureInput"
+        - $ref: "#/components/parameters/ShippingProviderContentDigest"
+        - name: page_size
+          in: query
+          description: Number of entries per page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+        - name: next_cursor
+          in: query
+          description: Cursor of the next page. Cannot be combined with previous_cursor.
+          schema:
+            type: string
+        - name: previous_cursor
+          in: query
+          description: Cursor of the previous page. Cannot be combined with next_cursor.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: One page of the catalog.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShippingProviderCatalogPage"
+        "401":
+          $ref: "#/components/responses/ShippingProviderSignatureRefused"
+        "403":
+          $ref: "#/components/responses/ShippingProviderRestricted"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/shipping-providers/setups/{setup_id}/confirm:
+    post:
+      tags:
+        - Shipping Providers
+      operationId: confirmShippingProviderSetup
+      summary: Confirm a merchant connection
+      description: Connects the merchant who started this setup in Scalev to an account on your side.
+        Send it once the merchant has finished your registration or sign-in and agreed. The same
+        confirmation can be repeated safely and returns the same connection. A setup lasts 30
+        minutes.
+      externalDocs:
+        description: Connect a merchant.
+        url: https://dev.scalev.com/docs/shipping-providers-connect-merchant
+      security:
+        - shippingProviderSignature: []
+      parameters:
+        - name: setup_id
+          in: path
+          required: true
+          description: The setup_id from your setup page's query string.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ShippingProviderSignatureInput"
+        - $ref: "#/components/parameters/ShippingProviderContentDigest"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShippingProviderSetupConfirmation"
+      responses:
+        "200":
+          description: The connection. Store its ID with the merchant's account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShippingProviderConnectionReference"
+        "401":
+          $ref: "#/components/responses/ShippingProviderSignatureRefused"
+        "403":
+          description: The setup proof does not match (invalid_proof), or Scalev restricted your
+            provider (provider_restricted).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+              example:
+                error_code: invalid_proof
+                error: The setup proof does not match.
+        "404":
+          description: You have no setup with this ID.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "409":
+          description: >-
+            The setup can no longer be confirmed. The error code is setup_expired, setup_closed,
+            setup_outdated, consent_required, provider_paused, member_not_allowed, plan_not_eligible,
+            already_connected or account_conflict. Check the connection before starting a new setup.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+              example:
+                error_code: setup_expired
+                error: This setup expired. The merchant must start again.
+        "413":
+          description: The body is larger than 256 KB (body_too_large).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "422":
+          description: The confirmation is not valid (invalid_confirmation).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
+  /v3/shipping-providers/connections/{connection_id}/shipments/{shipment_id}/events:
+    post:
+      tags:
+        - Shipping Providers
+      operationId: createShippingProviderShipmentEvent
+      summary: Send a shipment event
+      description: Reports a booking result, a cancellation result or tracking progress for one
+        shipment. A 204 means Scalev accepted the event for processing. If the response is lost or
+        the failure is temporary, retry the same content and event_id with a fresh signature and
+        nonce. On a 429, wait for Retry-After before retrying.
+      externalDocs:
+        description: Send shipment events.
+        url: https://dev.scalev.com/docs/shipping-providers-events
+      security:
+        - shippingProviderSignature: []
+      parameters:
+        - name: connection_id
+          in: path
+          required: true
+          description: The merchant's connection ID.
+          schema:
+            type: string
+            format: uuid
+        - name: shipment_id
+          in: path
+          required: true
+          description: The shipment_id from the booking request.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ShippingProviderSignatureInput"
+        - $ref: "#/components/parameters/ShippingProviderContentDigest"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShippingProviderShipmentEvent"
+      responses:
+        "204":
+          description: The event is stored.
+        "401":
+          $ref: "#/components/responses/ShippingProviderSignatureRefused"
+        "403":
+          description: The merchant disconnected this account (connection_inactive), or Scalev
+            restricted your provider (provider_restricted). Do not repeat the event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+              example:
+                error_code: connection_inactive
+                error: The merchant disconnected this account.
+        "404":
+          description: You have no shipment with this ID on this connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "409":
+          description: This event_id was already used for different content.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+              example:
+                error_code: event_id_reused
+                error: This event id was already used for different content.
+        "413":
+          description: The body is larger than 256 KB (body_too_large).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "422":
+          description: The event does not match the contract (invalid_event).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "429":
+          $ref: "#/components/responses/TooManyRequestsResponse"
   /v3/customer-privacy:
     get:
       tags:
@@ -17139,6 +17361,14 @@ components:
             waba_account:operate: Operate waba account.
             waba_account:list: List waba account.
             waba_template_message:send: Send waba template message.
+    shippingProviderSignature:
+      type: apiKey
+      in: header
+      name: Signature
+      description: >-
+        An RFC 9421 HTTP message signature made with the Ed25519 key your shipping provider
+        registered. It is sent with the Signature-Input and Content-Digest headers. No other
+        credential works on these routes, and this signature works on no other route.
     checkoutJourneyAuth:
       type: http
       scheme: bearer
@@ -17260,6 +17490,24 @@ components:
             whats_app_integration:update: Update WhatsApp Integrations.
             whats_app_integration:delete: Delete WhatsApp Integrations.
   parameters:
+    ShippingProviderSignatureInput:
+      name: Signature-Input
+      in: header
+      required: true
+      description: >-
+        The signed components and parameters. Cover @method, @target-uri and content-digest, and
+        also content-type when the request has a body. Send created, expires, nonce, keyid and
+        tag="scalev-fulfillment-v1". The keyid is your provider ID, a colon and your key ID.
+      schema:
+        type: string
+    ShippingProviderContentDigest:
+      name: Content-Digest
+      in: header
+      required: true
+      description: The SHA-256 digest of the exact request body in RFC 9530 form, also for an empty body.
+      schema:
+        type: string
+      example: "sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:"
     CheckoutIntentId:
       name: checkout_intent_id
       in: path
@@ -18490,6 +18738,28 @@ components:
           schema:
             $ref: "#/components/schemas/StorefrontAllowedOriginRequest"
   responses:
+    ShippingProviderSignatureRefused:
+      description: >-
+        The signature was not accepted. The error code says why: missing_signature,
+        invalid_signature_input, missing_component, missing_signature_parameter,
+        unsupported_algorithm, invalid_nonce, invalid_lifetime, signature_not_yet_valid,
+        signature_expired, unknown_key, invalid_signature, digest_mismatch or nonce_reused.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiErrorResponse"
+          example:
+            error_code: signature_expired
+            error: The request signature was not accepted.
+    ShippingProviderRestricted:
+      description: Scalev restricted your provider (provider_restricted).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiErrorResponse"
+          example:
+            error_code: provider_restricted
+            error: Scalev restricted this provider.
     SuccessResponse:
       description: Success
       content:
@@ -23214,6 +23484,183 @@ components:
             Up to 20 entries, kept in key order. Scalev stores only allowlisted
             `surface` and `origin` values and uses `entity_type` to label the
             page owner carried by the token. Other properties are discarded.
+    ShippingProviderCatalogEntry:
+      type: object
+      required: [courier, courier_name, service, service_name, is_active]
+      properties:
+        courier:
+          type: string
+          example: jne
+        courier_name:
+          type: string
+          example: JNE
+        service:
+          type: string
+          example: REG
+        service_name:
+          type: string
+          example: Reguler
+        is_active:
+          type: boolean
+          description: Whether merchants can still choose this service.
+    ShippingProviderCatalogPage:
+      type: object
+      required: [data, is_paginated, catalog_version, has_next, has_previous, next_cursor, previous_cursor, page_size]
+      properties:
+        catalog_version:
+          type: string
+          description: Send this value as catalog_version in your next manifest.
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ShippingProviderCatalogEntry"
+        is_paginated:
+          type: boolean
+          enum: [true]
+        has_next:
+          type: boolean
+        has_previous:
+          type: boolean
+        next_cursor:
+          type: string
+          nullable: true
+        previous_cursor:
+          type: string
+          nullable: true
+        page_size:
+          type: integer
+    ShippingProviderSetupConfirmation:
+      type: object
+      required: [setup_proof, account_ref, account_label]
+      properties:
+        setup_proof:
+          type: string
+          description: The one-time setup_proof from your setup page's query string.
+        account_ref:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Your stable reference for the merchant's account, up to 255 bytes. Never send a key or password.
+        account_label:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: A recognizable account name. Mask any personal details.
+        capabilities:
+          type: array
+          description: The approved capabilities this account can use. Leave it out for all of them.
+          items:
+            $ref: "#/components/schemas/ShippingProviderCapability"
+      example:
+        setup_proof: 5yR0mZk2Xw7dQ3nT8vB1cL6hJ9fK4sGa
+        account_ref: merchant-2041
+        account_label: Toko Contoh
+    ShippingProviderConnectionReference:
+      type: object
+      required: [connection_id, status]
+      properties:
+        connection_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [active, paused, prepared, disconnected]
+    ShippingProviderCapability:
+      type: string
+      enum: [cod, discounted_rates, balance, dangerous_goods, stored_origins, pickup_windows]
+    ShippingProviderScan:
+      type: object
+      required: [occurred_at, code]
+      properties:
+        scan_id:
+          type: string
+          maxLength: 255
+          description: Your stable ID for this scan. Scalev keeps each scan once.
+        occurred_at:
+          type: string
+          format: date-time
+        code:
+          type: string
+          maxLength: 100
+          description: Your own status code.
+        description:
+          type: string
+          maxLength: 1000
+          description: The text the merchant reads. Defaults to code.
+    ShippingProviderShipmentEvent:
+      type: object
+      required: [event_id, type, occurred_at]
+      description: >-
+        Every type except booking.failed also needs provider_shipment_id. A tracking.updated event
+        also needs sequence, outcome, provider_status and scans. A booking.confirmed event also
+        needs tracking_number.
+      properties:
+        event_id:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Your stable ID for this event. Keep it when you repeat the event.
+        type:
+          type: string
+          enum: [tracking.updated, booking.confirmed, booking.failed, cancellation.confirmed, cancellation.rejected]
+        occurred_at:
+          type: string
+          format: date-time
+          description: When it happened, at most 10 minutes ahead of Scalev's clock.
+        provider_shipment_id:
+          type: string
+          minLength: 1
+          maxLength: 255
+        provider_order_ref:
+          type: string
+          maxLength: 255
+          description: The reference merchants use with your support team.
+        tracking_number:
+          type: string
+          maxLength: 100
+          description: The resi, as text with its leading zeros.
+        routing_code:
+          type: string
+          maxLength: 50
+          description: The courier's sorting code, printed on the label. Send it with booking.confirmed.
+        sequence:
+          type: integer
+          minimum: 1
+          description: Rises by one with each tracking.updated event of the shipment.
+        outcome:
+          type: string
+          enum: [awaiting_pickup, picked_up, in_transit, out_for_delivery, delivered, returning, returned, exception]
+        provider_status:
+          type: string
+          maxLength: 100
+          description: Your own status text, shown to the merchant.
+        scans:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ShippingProviderScan"
+        error_code:
+          type: string
+          maxLength: 100
+          description: For booking.failed and cancellation.rejected.
+        error:
+          type: string
+          maxLength: 300
+          description: The reason the merchant reads, for booking.failed and cancellation.rejected.
+      example:
+        event_id: evt_7f21
+        type: tracking.updated
+        occurred_at: "2026-12-27T03:10:00Z"
+        provider_shipment_id: ps_90211
+        tracking_number: "0012345678"
+        sequence: 1
+        outcome: in_transit
+        provider_status: MANIFESTED
+        scans:
+          - scan_id: scan-1
+            occurred_at: "2026-12-27T03:10:00Z"
+            code: MNF
+            description: Manifested at Bandung
     ApiErrorResponse:
       type: object
       properties:
@@ -25920,7 +26367,7 @@ components:
         courier_name:
           type: string
           description: Customer-facing courier name, separate from the service name.
-          example: Ninja Xpress
+          example: JNE
         service_code:
           type: string
           example: REG
@@ -28961,7 +29408,6 @@ components:
           items:
             description: Schema for a courier code
             enum:
-              - ninja
               - ide
               - sicepat
               - sap
@@ -29215,6 +29661,9 @@ components:
           type: boolean
         is_pickup:
           description: Is Pickup available
+          type: boolean
+        is_provider_plugin:
+          description: True when a shipping provider plugin quoted this rate. The warehouse then needs no origin ID of the courier aggregator.
           type: boolean
         shipment_provider_code:
           description: Code of the shipment provider
@@ -30350,7 +30799,6 @@ components:
           enum:
             - mengantar
             - lincah
-            - ninja
           nullable: true
           type: string
         metadata:
@@ -32504,7 +32952,6 @@ components:
           enum:
             - mengantar
             - lincah
-            - ninja
           nullable: true
           type: string
         shipping_cost:
@@ -32870,7 +33317,6 @@ components:
           enum:
             - mengantar
             - lincah
-            - ninja
           nullable: true
           type: string
         shipment_receipt:
