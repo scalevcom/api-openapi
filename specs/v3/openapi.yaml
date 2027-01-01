@@ -20841,6 +20841,7 @@ components:
             telegram_token:
               type: string
               nullable: true
+              description: Available only for signed-in user sessions.
             date_joined:
               type: string
               format: date-time
