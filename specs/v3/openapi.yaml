@@ -17127,7 +17127,10 @@ paths:
       description: Reports a booking result, a cancellation result or tracking progress for one
         shipment. A 204 means Scalev accepted the event for processing. If the response is lost or
         the failure is temporary, retry the same content and event_id with a fresh signature and
-        nonce. On a 429, wait for Retry-After before retrying.
+        nonce. On a 429, wait for Retry-After before retrying. Every provider that books shipments
+        must accept signed PUT /v1/shipments/{shipment_id}/close requests on its own service origin.
+        After closure, stop monitoring the shipment and preserve its tracking history. See
+        https://dev.scalev.com/docs/shipping-providers-plugin-endpoints#close-a-shipment.
       externalDocs:
         description: Send shipment events.
         url: https://dev.scalev.com/docs/shipping-providers-events
